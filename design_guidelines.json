@@ -1,0 +1,280 @@
+{
+  "project_name": "BoloToken",
+  "tagline": "The Queue That Speaks Your Language",
+  "description": "Multilingual, voice-first clinic queue management and smart token platform for Indian neighbourhood clinics. Patients speak naturally in 25 Indian languages to book appointments and track their live queue, while doctors and clinic staff get high-velocity tactical dashboards.",
+  "template": {
+    "framework": "farm-ts (FastAPI + React 19 + Vite)",
+    "css_entry": "/app/frontend/src/index.css",
+    "app_shell": "/app/frontend/src/App.tsx",
+    "components_ui_dir": "/app/frontend/src/components/ui/"
+  },
+  "entry_surfaces": {
+    "/": "BoloToken dual-choice landing hero: floating sound-waves + animated logo header, left Patient booking card with language badge ticker, right Staff/Doctor clinical portal card with live queue preview snippet",
+    "/book": "Multilingual voice booking flow: searchable 25-language native script grid, voice assistant orb with real pulsing audio waveform canvas, transcript review card, and quick-reply chips",
+    "/token/:tokenId": "Digital token reveal screen: 3D animated token badge, dynamic QR code card, live queue position radar, and notification authorization prompt",
+    "/track": "Public queue tracker search & status screen: lookup by phone or token ID, real-time wait countdown and doctor status card",
+    "/doctor/login": "Clinical staff authentication: deep navy branded split login with clinic badge, security credentials input, and emergency switch",
+    "/admin/login": "Administrator command console login: clinical authority positioning panel left, high-security authentication panel right"
+  },
+  "typography": {
+    "font_families": {
+      "heading": "Poppins, sans-serif",
+      "body": "Inter, sans-serif",
+      "mono": "JetBrains Mono, monospace"
+    },
+    "font_imports": {
+      "inter": "@import \"@fontsource-variable/inter\";",
+      "poppins": "@import \"@fontsource/poppins\";"
+    },
+    "scale_px": {
+      "display": 56,
+      "h1": 44,
+      "h2": 32,
+      "h3": 22,
+      "h4": 18,
+      "body": 16,
+      "caption": 14,
+      "tiny": 12
+    },
+    "rules": {
+      "headings": "font-heading font-semibold tracking-tight text-[#092957]",
+      "body": "font-sans font-normal text-[#172B4D] leading-relaxed",
+      "labels": "font-sans font-medium text-xs tracking-wider uppercase text-[#718096]",
+      "tokens": "font-heading font-black tracking-tighter text-[#123B78]"
+    }
+  },
+  "colors": {
+    "surfaces": [
+      {
+        "name": "page_light",
+        "kind": "solid",
+        "bg": "#F6F8FA",
+        "on_bg": "#172B4D",
+        "on_bg_muted": "#505F79",
+        "roles": {
+          "link": "#123B78",
+          "error": "#E5484D",
+          "success": "#08AD59",
+          "warning": "#F59E0B"
+        }
+      },
+      {
+        "name": "card_white",
+        "kind": "solid",
+        "bg": "#FFFFFF",
+        "on_bg": "#172B4D",
+        "on_bg_muted": "#505F79",
+        "roles": {
+          "border": "#E2E8F0",
+          "hover_border": "#CBD5E1",
+          "link": "#08AFA0"
+        }
+      },
+      {
+        "name": "soft_blue_hero",
+        "kind": "solid",
+        "bg": "#EDF5FD",
+        "on_bg": "#092957",
+        "on_bg_muted": "#3A5A80",
+        "roles": {
+          "pill_bg": "#D9ECFB",
+          "pill_text": "#092957"
+        }
+      },
+      {
+        "name": "navy_header",
+        "kind": "solid",
+        "bg": "#092957",
+        "on_bg": "#FFFFFF",
+        "on_bg_muted": "#B3D1F2",
+        "roles": {
+          "badge_bg": "#123B78",
+          "badge_text": "#EBF8FF",
+          "accent_glow": "#08AFA0"
+        }
+      },
+      {
+        "name": "voice_active_orb",
+        "kind": "solid",
+        "bg": "#08AFA0",
+        "on_bg": "#FFFFFF",
+        "on_bg_muted": "#E6FFFA",
+        "roles": {
+          "ring_outer": "#14B8A620",
+          "waveform": "#FFFFFF"
+        }
+      },
+      {
+        "name": "token_badge_surface",
+        "kind": "solid",
+        "bg": "#123B78",
+        "on_bg": "#FFFFFF",
+        "on_bg_muted": "#C2D8FC",
+        "roles": {
+          "tag": "#08AD59"
+        }
+      },
+      {
+        "name": "danger_chip",
+        "kind": "solid",
+        "bg": "#FEE2E2",
+        "on_bg": "#991B1B",
+        "on_bg_muted": "#B91C1C"
+      },
+      {
+        "name": "success_chip",
+        "kind": "solid",
+        "bg": "#DCFCE7",
+        "on_bg": "#14532D",
+        "on_bg_muted": "#166534"
+      },
+      {
+        "name": "glass_overlay",
+        "kind": "glass",
+        "contrast_against": "#092957",
+        "guarantee": "backdrop-blur-xl bg-white/80 border border-white/40 shadow-sm",
+        "on_bg": "#092957",
+        "on_bg_muted": "#334E68"
+      }
+    ],
+    "brand": {
+      "primary_navy": "#123B78",
+      "deep_navy": "#092957",
+      "teal_accent": "#08AFA0",
+      "green_success": "#08AD59",
+      "background": "#F6F8FA",
+      "card_white": "#FFFFFF",
+      "text_dark": "#172B4D",
+      "text_secondary": "#505F79",
+      "warning": "#F59E0B",
+      "error": "#E5484D",
+      "border_subtle": "#E2E8F0"
+    },
+    "accent": "#08AFA0",
+    "on_accent": "#FFFFFF"
+  },
+  "brand_identity_and_logo": {
+    "concept": "Original BoloToken glyph fusing: (1) Voice sound-wave arcs, (2) Speech bubble outline, (3) Queue circular token chip with 'B' monogram, and (4) Stethoscope / cross medical accent.",
+    "svg_blueprint": {
+      "speech_bubble": "Rounded pill bubble in #123B78 with 22px radius and bottom-left tail",
+      "sound_waves": "3 vertical concentric dynamic bars animating between 10px and 28px in #08AFA0",
+      "token_circle": "Central emerald node in #08AD59 carrying white medical cross accent",
+      "animation": "Pulsing audio glow ring and subtle hover 3D tilt on the badge"
+    }
+  },
+  "language_system": {
+    "languages_supported": 25,
+    "catalog": [
+      {"code": "hi", "name": "Hindi", "native": "हिन्दी", "voice_ready": true, "direction": "ltr"},
+      {"code": "en", "name": "English (India)", "native": "English", "voice_ready": true, "direction": "ltr"},
+      {"code": "bn", "name": "Bengali", "native": "বাংলা", "voice_ready": true, "direction": "ltr"},
+      {"code": "mr", "name": "Marathi", "native": "मराठी", "voice_ready": true, "direction": "ltr"},
+      {"code": "te", "name": "Telugu", "native": "తెలుగు", "voice_ready": true, "direction": "ltr"},
+      {"code": "ta", "name": "Tamil", "native": "தமிழ்", "voice_ready": true, "direction": "ltr"},
+      {"code": "gu", "name": "Gujarati", "native": "ગુજરાતી", "voice_ready": true, "direction": "ltr"},
+      {"code": "ur", "name": "Urdu", "native": "اردو", "voice_ready": true, "direction": "rtl"},
+      {"code": "kn", "name": "Kannada", "native": "ಕನ್ನಡ", "voice_ready": true, "direction": "ltr"},
+      {"code": "or", "name": "Odia", "native": "ଓଡ଼ିଆ", "voice_ready": true, "direction": "ltr"},
+      {"code": "ml", "name": "Malayalam", "native": "മലയാളം", "voice_ready": true, "direction": "ltr"},
+      {"code": "pa", "name": "Punjabi", "native": "ਪੰਜਾਬੀ", "voice_ready": true, "direction": "ltr"},
+      {"code": "as", "name": "Assamese", "native": "অসমীয়া", "voice_ready": true, "direction": "ltr"},
+      {"code": "mai", "name": "Maithili", "native": "मैथिली", "voice_ready": true, "direction": "ltr"},
+      {"code": "bho", "name": "Bhojpuri", "native": "भोजपुरी", "voice_ready": true, "direction": "ltr"},
+      {"code": "sd", "name": "Sindhi", "native": "سنڌي", "voice_ready": false, "direction": "rtl", "badge": "Text only"},
+      {"code": "ne", "name": "Nepali", "native": "नेपाली", "voice_ready": true, "direction": "ltr"},
+      {"code": "kok", "name": "Konkani", "native": "कोंकणी", "voice_ready": true, "direction": "ltr"},
+      {"code": "ks", "name": "Kashmiri", "native": "کٲشُر", "voice_ready": false, "direction": "rtl", "badge": "Text only"},
+      {"code": "sa", "name": "Sanskrit", "native": "संस्कृतम्", "voice_ready": true, "direction": "ltr"},
+      {"code": "mni", "name": "Manipuri (Meitei)", "native": "মৈতৈলোন্", "voice_ready": false, "direction": "ltr", "badge": "Text only"},
+      {"code": "sat", "name": "Santali", "native": "ᱥᱟᱱᱛᱟᱲᱤ", "voice_ready": false, "direction": "ltr", "badge": "Text only"},
+      {"code": "doi", "name": "Dogri", "native": "डोगरी", "voice_ready": true, "direction": "ltr"},
+      {"code": "brx", "name": "Bodo", "native": "बर'", "voice_ready": false, "direction": "ltr", "badge": "Text only"},
+      {"code": "raj", "name": "Rajasthani", "native": "राजस्थानी", "voice_ready": true, "direction": "ltr"}
+    ],
+    "rtl_rules": "When selected language has direction 'rtl', add dir='rtl' attribute to the conversation container; flip alignment of chat bubbles and preserve audio controls orientation."
+  },
+  "component_design_specs": {
+    "landing_cards": {
+      "patient_card": "bg-white border border-[#E2E8F0] hover:border-[#08AFA0] rounded-2xl p-8 shadow-sm hover:shadow-xl transition-all duration-300 relative overflow-hidden group cursor-pointer",
+      "staff_card": "bg-[#092957] text-white border border-[#123B78] hover:border-[#08AFA0] rounded-2xl p-8 shadow-lg hover:shadow-2xl transition-all duration-300 relative overflow-hidden group cursor-pointer"
+    },
+    "voice_interface": {
+      "mic_orb": "w-28 h-28 rounded-full bg-gradient-to-tr from-[#123B78] via-[#08AFA0] to-[#08AD59] flex items-center justify-center text-white shadow-[0_12px_36px_rgba(8,175,160,0.35)] relative cursor-pointer active:scale-95 transition-transform",
+      "waveform_canvas": "w-full h-16 rounded-xl bg-[#092957]/5 p-2 flex items-center justify-center gap-1",
+      "assistant_bubble": "bg-[#EDF5FD] text-[#092957] p-5 rounded-2xl rounded-tl-sm border border-[#D9ECFB] shadow-xs max-w-xl",
+      "patient_bubble": "bg-[#08AFA0] text-white p-5 rounded-2xl rounded-tr-sm shadow-xs ml-auto max-w-xl text-right"
+    },
+    "token_badge": {
+      "container": "bg-gradient-to-br from-[#092957] to-[#123B78] text-white p-8 rounded-3xl shadow-2xl border border-white/10 text-center relative overflow-hidden",
+      "token_number": "text-6xl sm:text-7xl font-heading font-black tracking-tight text-[#08AFA0] drop-shadow-[0_4px_12px_rgba(8,175,160,0.4)] my-4",
+      "qr_container": "bg-white p-4 rounded-2xl shadow-inner inline-block mx-auto border border-slate-100"
+    },
+    "queue_table": {
+      "container": "rounded-2xl border border-[#E2E8F0] bg-white overflow-hidden shadow-xs",
+      "header_row": "bg-[#F6F8FA] border-b border-[#E2E8F0] text-xs font-semibold text-[#505F79] uppercase tracking-wider",
+      "active_row": "bg-[#E6FFFA] border-l-4 border-l-[#08AFA0] font-medium text-[#092957]"
+    },
+    "buttons": {
+      "primary": "bg-[#123B78] hover:bg-[#092957] text-white font-medium rounded-xl px-6 py-3 shadow-sm hover:shadow-md transition-all active:scale-[0.98]",
+      "accent_teal": "bg-[#08AFA0] hover:bg-[#07998B] text-white font-medium rounded-xl px-6 py-3 shadow-sm hover:shadow-md transition-all active:scale-[0.98]",
+      "secondary_soft": "bg-[#EDF5FD] hover:bg-[#D9ECFB] text-[#092957] font-medium rounded-xl px-5 py-2.5 transition-colors border border-[#D9ECFB]",
+      "danger": "bg-[#E5484D] hover:bg-[#C93B40] text-white font-medium rounded-xl px-4 py-2 transition-all shadow-xs"
+    }
+  },
+  "motion_spec": {
+    "spring_defaults": {
+      "soft": { "type": "spring", "stiffness": 180, "damping": 22 },
+      "snappy": { "type": "spring", "stiffness": 320, "damping": 28 },
+      "bounce": { "type": "spring", "stiffness": 400, "damping": 15 }
+    },
+    "token_reveal_animation": {
+      "initial": { "scale": 0.8, "opacity": 0, "rotateY": 45 },
+      "animate": { "scale": 1, "opacity": 1, "rotateY": 0 },
+      "transition": { "duration": 0.6, "ease": [0.16, 1, 0.3, 1] }
+    },
+    "mic_pulse": {
+      "animate": {
+        "scale": [1, 1.12, 1],
+        "boxShadow": [
+          "0 0 0 0 rgba(8, 175, 160, 0.4)",
+          "0 0 0 20px rgba(8, 175, 160, 0)",
+          "0 0 0 0 rgba(8, 175, 160, 0)"
+        ]
+      },
+      "transition": { "duration": 1.8, "repeat": "Infinity", "ease": "easeInOut" }
+    },
+    "audio_wave_bars": {
+      "variants": {
+        "silent": { "height": 6 },
+        "listening": { "height": [8, 28, 14, 24, 10], "transition": { "repeat": "Infinity", "duration": 0.8, "ease": "easeInOut" } },
+        "speaking": { "height": [12, 34, 20, 30, 16], "transition": { "repeat": "Infinity", "duration": 0.6, "ease": "easeInOut" } }
+      }
+    }
+  },
+  "accessibility_and_responsiveness": {
+    "high_contrast_support": "All text tokens strictly conform to minimum 4.5:1 ratio against their explicit surface background.",
+    "voice_and_text_parity": "Every voice interaction has an immediate text typing fallback with identical intent resolution.",
+    "keyboard_navigation": "Interactive cards, language grid tiles, mic toggle, and table rows are fully focusable with visible teal ring outline (ring-2 ring-[#08AFA0] ring-offset-2).",
+    "prefers_reduced_motion": "All infinite pulse and spring transforms check useReducedMotion() and fall back to static opacity changes.",
+    "mobile_optimizations": "Fixed sticky bottom action bar on mobile viewports for instant one-thumb booking and token verification."
+  },
+  "instructions_to_main_agent": [
+    "1. Read this entire /app/design_guidelines.json before implementing any component or page.",
+    "2. Implement the full brand identity for BoloToken: Logo with animated sound-wave + speech-bubble badge, navy-to-teal gradients, soft blue backgrounds (#F6F8FA and #EDF5FD).",
+    "3. Landing Page (/): Render the exact two primary hero cards — PATIENT (Voice/Text Clinic Booking & Live Token) and DOCTOR/STAFF (Live Clinical Command & Admin Console).",
+    "4. Patient Flow (/book): Implement: (a) Language selection grid with 25 Indian languages showing native scripts, direction badges, and voice availability; (b) Voice assistant conversation UI featuring live pulsing mic orb, animated audio waveform bars, dynamic speech bubbles, quick-reply chips, audio playback toggle, and typing input fallback; (c) Booking confirmation modal; (d) Token screen (/token/:id) with 3D token reveal, QR code, live queue position radar, share/print options, and sound/notification request.",
+    "5. Live Queue Tracker (/track): Public tracker where patients enter token number or mobile to see real-time wait time, doctor status, and live patients ahead.",
+    "6. Doctor Dashboard (/doctor): Complete clinical suite: Live queue table (token, patient name, masked phone, wait time, action triggers: Call Next, Start Consultation, Mark Completed, No-Show, Swap with next patient, Pause/Resume Queue), Today Stats, Patient History, and Analytics tab with Recharts (Avg Wait, Peak Hours, Patients Served).",
+    "7. Admin Console (/admin): Clinic Management (Doctor creation/deactivation, Queue management, Voice AI recognition metrics chart, Language distribution breakdown, Audit logs, and CSV export).",
+    "8. Mock/Simulator for Voice: Implement realistic speech simulation with Web Speech API (SpeechRecognition + SpeechSynthesis) and resilient fallback scripts in Hindi, Tamil, Telugu, Bengali, Marathi, Gujarati, English, etc.",
+    "9. Use Shadcn components (@/components/ui/...) for Dialogs, Tabs, Badges, Selects, Tables, Dropdown Menus, and Sonner for toasts.",
+    "10. Ensure all testable buttons, inputs, tokens, and navigation cards carry role-based data-testid attributes (e.g. data-testid='patient-portal-card', data-testid='mic-trigger-btn', data-testid='call-next-token-btn')."
+  ],
+  "UNIVERSAL_GUIDELINES_FOR_MAIN_AGENT": [
+    "Never apply universal 'transition: all' which breaks transforms.",
+    "Do not apply global 'text-align: center' to the app root.",
+    "Never use raw AI emojis like 🤖 🧠 🔮 — use Lucide icons with customized teal/navy styling.",
+    "Always provide realistic seed doctors (e.g. Dr. Ananya Sharma - General Physician, Dr. Rajesh Kulkarni - Pediatrician, Dr. Farhan Akhtar - ENT Specialist) and populated queue records.",
+    "Do not use generic purple/violet gradients. Adhere strictly to Deep Navy (#092957), Primary Navy (#123B78), Teal (#08AFA0), and Medical Emerald (#08AD59)."
+  ]
+}

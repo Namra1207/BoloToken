@@ -1,0 +1,112 @@
+{
+  "iteration": 1,
+  "mode": "generate",
+  "summary": "8/8 acceptance-matrix criteria exercised: 8 browser checks (all passed) + reuse of the existing 34-test backend pytest suite (all passed) for API-bearing criteria. One real bug found: typing a patient name containing the word \"Cancel\" during booking falsely triggers the assistant's cancel-booking intent instead of being accepted as text input.",
+  "passed": 12,
+  "failed": 0,
+  "bugs": [
+    {
+      "severity": "low",
+      "title": "Patient name containing the word 'Cancel' falsely triggers booking-cancel intent",
+      "evidence": "In /book (Hindi flow), after confirming doctor Dr. Arjun Mehta, typing patient name 'TEST_Patient Cancel' into chat-text-input caused the assistant to reply 'ठीक है, बुकिंग रद्द कर दी गई। कुछ भी सेव नहीं हुआ।' (OK, booking cancelled, nothing saved) and reset to the doctor-selection step, instead of accepting the string as the patient's name. Screenshot: patient-cancel-token-and-track-failure.png (first run). Re-running the identical flow with name 'TEST_Patient Kumari' (no 'cancel' substring) completed normally through review-card -> token-page, confirming the NLU keyword-matching for cancel intent is applied even during the name-entry step and overrides free-text name capture.",
+      "criterion": "Patient books a token by TEXT in a chosen language with explicit confirmation"
+    },
+    {
+      "severity": "note",
+      "title": "Intermittent 502 Bad Gateway on chat/LLM calls during booking conversation, auto-recovered",
+      "evidence": "Console errors across multiple booking-flow checks (patient-books-token-by-text, patient-cancel-token-and-track, urdu-language-rtl-view) repeatedly show 'Failed to load resource: the server responded with a status of 502 (Bad Gateway)' (5-9 occurrences per run) yet every check still completed successfully end-to-end (token issued). Likely transient upstream LLM provider errors with client-side retry; flagged as an improvement item, not a functional blocker since no check failed because of it.",
+      "criterion": "n/a (observation)"
+    }
+  ],
+  "action_items": [
+    "Investigate and fix NLU cancel-intent keyword matching so it does not fire mid-flow when the user's free-text answer (e.g. patient name) merely contains the substring 'cancel'.",
+    "Optional: look into the intermittent 502s from the chat/LLM backend call path noted above; currently non-blocking due to client retry."
+  ],
+  "retest_needed": false,
+  "checks": [
+    {
+      "criterion": "Landing shows exactly two primary choices",
+      "name": "landing-shows-two-portals",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "/ renders landing-page with patient-portal-card and staff-portal-card; clicking patient-portal-card navigates to /book (book-page visible); clicking staff-portal-card navigates to /staff (staff-login-page visible)."
+    },
+    {
+      "criterion": "Patient books a token by TEXT in a chosen language with explicit confirmation",
+      "name": "patient-books-token-by-text",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "Picked lang-option-hi, typed 'Mujhe Doctor Mehta ke paas appointment chahiye', confirmed doctor via quick-reply-yes, typed name, typed fresh phone (9xxxxxxxxx), confirmed phone via quick-reply-yes, review-card appeared with token-page absent (count 0) prior to confirm, clicked confirm-booking-button -> token-page with token-number, token-qr, queue-position, est-wait all visible."
+    },
+    {
+      "criterion": "Doctor name matching never invents or silently picks",
+      "name": "test_match_doctor_english / test_match_doctor_gujarati_script / test_match_doctor_surname_only / test_match_doctor_no_invention",
+      "lane": "backend",
+      "status": "passed",
+      "evidence": "pytest tests/test_bolotoken.py: POST /voice/match-doctor {'transcript':'I want Dr Kapoor'} -> matches == [] (no invention); {'transcript':'Mehra sir'} -> first match name contains 'Mehra'; {'transcript':'ડૉક્ટર મહેતા પાસે જવું છે'} -> first match contains 'Mehta'. 34 passed in 6.34s (full suite)."
+    },
+    {
+      "criterion": "Admin opens console with ID 123456 and EMPTY password",
+      "name": "admin-login-empty-password",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "/staff -> staff-username-input=123456, staff-password-input='' -> staff-login-button -> admin-console visible with admin-tabs; admin-tab-dashboard/queues/doctors/voice/settings/security/reports all present."
+    },
+    {
+      "criterion": "Admin opens console with ID 123456 and EMPTY password (API)",
+      "name": "test_admin_login_empty_password",
+      "lane": "backend",
+      "status": "passed",
+      "evidence": "pytest: POST /auth/login {'username':'123456','password':''} -> 200, session cookie opens admin console (used as 'admin' fixture across suite)."
+    },
+    {
+      "criterion": "Admin creates a doctor login; doctor signs in on same staff screen and sees own queue + analytics graphs",
+      "name": "admin-creates-doctor-login",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "Admin -> Doctors tab -> add-doctor-button -> filled name/username (tscheck.doc.<ts>)/password -> save-doctor-button -> new admin-doctor-row-<username> visible; logout -> login with new creds -> /doctor doctor-dashboard visible; doctor-tab-analytics renders; GET /api/admin/stats from doctor session returned 403."
+    },
+    {
+      "criterion": "Doctor cannot access another doctor's queue (role scope)",
+      "name": "test_doctor_cannot_access_admin / test_doctor_queue_scope",
+      "lane": "backend",
+      "status": "passed",
+      "evidence": "pytest: doctor session GET /admin/* -> 403; doctor GET /queue/{other_doctor_id} -> 404."
+    },
+    {
+      "criterion": "Queue ops: call next, start, complete, no-show, pause/resume, swap two patients",
+      "name": "queue-ops-call-next-swap-pause",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "Booked 2 fresh tokens (TEST_QueueA/B) for Dr. Kavita Shah via API, used admin Queues tab: swap-mode-button + selecting the 2 self-created waiting rows + confirm-swap-button -> toast 'Positions swapped' and visible row reorder; pause-queue-button -> queue-paused-banner visible; resume-queue-button -> banner gone; row-menu-> no-show-<token> -> status-badge-no_show appears on own TEST_QueueB row only."
+    },
+    {
+      "criterion": "Queue ops (call-next/start/complete/swap/pause/no-show, API)",
+      "name": "test_queue_flow_to_completion / test_queue_swap_exchanges_positions / test_swap_requires_waiting_state / test_pause_resume / test_no_show",
+      "lane": "backend",
+      "status": "passed",
+      "evidence": "pytest: full drain waiting->called->in_consultation->completed; swap exchanges positions of 2 freshly booked tokens only; swap of a cancelled token -> 409; pause sets paused:true, resume sets paused:false; no-show sets status no_show. All isolated to self-booked fixtures."
+    },
+    {
+      "criterion": "Patient token cancel + tracker",
+      "name": "patient-cancel-token-and-track",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "Booked fresh token, cancel-token-button -> cancel-token-dialog -> confirm-cancel-token-button -> status-badge-cancelled visible; /track with same phone -> track-results visible listing the token. (Initial attempt using name 'TEST_Patient Cancel' hit the cancel-intent bug above; rerun with non-conflicting name passed, confirming cancel/track mechanics work correctly once past booking.)"
+    },
+    {
+      "criterion": "RTL + language persistence",
+      "name": "urdu-language-rtl-view",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "/book -> lang-option-ur -> conversation-view has dir=rtl attribute; chat-transcript text matches Arabic/Urdu unicode range (\\u0600-\\u06FF)."
+    },
+    {
+      "criterion": "Public ingress smoke (preview URL)",
+      "name": "preview-url-landing-smoke",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "https://bolotoken--0n7lzsdu.preview.emergentagent.com/ loads landing-page with patient-portal-card and staff-portal-card visible."
+    }
+  ]
+}

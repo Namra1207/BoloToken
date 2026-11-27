@@ -63,6 +63,21 @@ async def get_status_checks():
     status_checks = await db.status_checks.find().to_list(1000)
     return [StatusCheck(**status_check) for status_check in status_checks]
 
+# Resource routers — one module per resource, all folded into the /api router
+from routers.auth import router as auth_router
+from routers.doctors import router as doctors_router
+from routers.appointments import router as appointments_router
+from routers.queue import router as queue_router
+from routers.admin import router as admin_router
+from routers.voice import router as voice_router
+
+api_router.include_router(auth_router)
+api_router.include_router(doctors_router)
+api_router.include_router(appointments_router)
+api_router.include_router(queue_router)
+api_router.include_router(admin_router)
+api_router.include_router(voice_router)
+
 # Include the router in the main app
 app.include_router(api_router)
 

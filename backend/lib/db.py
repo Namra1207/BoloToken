@@ -19,6 +19,37 @@ logger = logging.getLogger(__name__)
 # One entry per collection: every field a route filters, sorts, or dedupes on. Applied by ensure_indexes() at startup.
 INDEXES: dict[str, list[IndexModel]] = {
     "status_checks": [IndexModel([("timestamp", DESCENDING)], name="timestamp_desc")],
+    "users": [
+        IndexModel([("id", ASCENDING)], name="id", unique=True),
+        IndexModel([("username", ASCENDING)], name="username", unique=True),
+    ],
+    "doctors": [
+        IndexModel([("id", ASCENDING)], name="id", unique=True),
+        IndexModel([("user_id", ASCENDING)], name="user_id"),
+    ],
+    "patients": [
+        IndexModel([("phone", ASCENDING)], name="phone", unique=True),
+    ],
+    "appointments": [
+        IndexModel([("id", ASCENDING)], name="id", unique=True),
+        IndexModel([("doctor_id", ASCENDING), ("appt_date", ASCENDING), ("order", ASCENDING)],
+                   name="queue_order"),
+        IndexModel([("doctor_id", ASCENDING), ("appt_date", ASCENDING), ("token_no", ASCENDING)],
+                   name="doctor_day_token", unique=True),
+        IndexModel([("patient_phone", ASCENDING), ("appt_date", ASCENDING)], name="phone_day"),
+        IndexModel([("appt_date", DESCENDING)], name="date_desc"),
+    ],
+    "queue_states": [
+        IndexModel([("doctor_id", ASCENDING), ("date", ASCENDING)], name="doctor_date", unique=True),
+    ],
+    "counters": [IndexModel([("_id", ASCENDING)], name="_id")],
+    "clinic_settings": [IndexModel([("id", ASCENDING)], name="id", unique=True)],
+    "voice_sessions": [
+        IndexModel([("ts", DESCENDING)], name="ts_desc"),
+        IndexModel([("kind", ASCENDING), ("success", ASCENDING)], name="kind_success"),
+    ],
+    "audit_logs": [IndexModel([("ts", DESCENDING)], name="ts_desc")],
+    "feedback": [IndexModel([("appointment_id", ASCENDING)], name="appt", unique=True)],
 }
 
 

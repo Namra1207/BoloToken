@@ -1,13 +1,18 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
-@import "@fontsource-variable/geist";
+@import "@fontsource-variable/inter";
+@import "@fontsource/poppins/400.css";
+@import "@fontsource/poppins/500.css";
+@import "@fontsource/poppins/600.css";
+@import "@fontsource/poppins/700.css";
+@import "@fontsource/poppins/800.css";
 
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
-    --font-heading: var(--font-sans);
-    --font-sans: 'Geist Variable', sans-serif;
+    --font-heading: 'Poppins', 'Inter Variable', sans-serif;
+    --font-sans: 'Inter Variable', 'Noto Sans', 'Noto Sans Devanagari', 'Noto Sans Gujarati', system-ui, sans-serif;
     --color-sidebar-ring: var(--sidebar-ring);
     --color-sidebar-border: var(--sidebar-border);
     --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -39,6 +44,10 @@
     --color-card: var(--card);
     --color-foreground: var(--foreground);
     --color-background: var(--background);
+    --color-teal-brand: #08AFA0;
+    --color-navy-brand: #123B78;
+    --color-deep-navy: #092957;
+    --color-success-brand: #08AD59;
     --radius-sm: calc(var(--radius) * 0.6);
     --radius-md: calc(var(--radius) * 0.8);
     --radius-lg: var(--radius);
@@ -49,72 +58,72 @@
 }
 
 :root {
-    --background: oklch(1 0 0);
-    --foreground: oklch(0.145 0 0);
-    --card: oklch(1 0 0);
-    --card-foreground: oklch(0.145 0 0);
-    --popover: oklch(1 0 0);
-    --popover-foreground: oklch(0.145 0 0);
-    --primary: oklch(0.205 0 0);
-    --primary-foreground: oklch(0.985 0 0);
-    --secondary: oklch(0.97 0 0);
-    --secondary-foreground: oklch(0.205 0 0);
-    --muted: oklch(0.97 0 0);
-    --muted-foreground: oklch(0.556 0 0);
-    --accent: oklch(0.97 0 0);
-    --accent-foreground: oklch(0.205 0 0);
-    --destructive: oklch(0.577 0.245 27.325);
-    --border: oklch(0.922 0 0);
-    --input: oklch(0.922 0 0);
-    --ring: oklch(0.708 0 0);
-    --chart-1: oklch(0.87 0 0);
-    --chart-2: oklch(0.556 0 0);
-    --chart-3: oklch(0.439 0 0);
-    --chart-4: oklch(0.371 0 0);
-    --chart-5: oklch(0.269 0 0);
-    --radius: 0.625rem;
-    --sidebar: oklch(0.985 0 0);
-    --sidebar-foreground: oklch(0.145 0 0);
-    --sidebar-primary: oklch(0.205 0 0);
-    --sidebar-primary-foreground: oklch(0.985 0 0);
-    --sidebar-accent: oklch(0.97 0 0);
-    --sidebar-accent-foreground: oklch(0.205 0 0);
-    --sidebar-border: oklch(0.922 0 0);
-    --sidebar-ring: oklch(0.708 0 0);
+    --background: #F6F8FA;
+    --foreground: #172B4D;
+    --card: #FFFFFF;
+    --card-foreground: #172B4D;
+    --popover: #FFFFFF;
+    --popover-foreground: #172B4D;
+    --primary: #123B78;
+    --primary-foreground: #EBF8FF;
+    --secondary: #EDF5FD;
+    --secondary-foreground: #092957;
+    --muted: #EDF5FD;
+    --muted-foreground: #505F79;
+    --accent: #D9ECFB;
+    --accent-foreground: #092957;
+    --destructive: #E5484D;
+    --border: #E2E8F0;
+    --input: #D9E2EC;
+    --ring: #08AFA0;
+    --chart-1: #08AFA0;
+    --chart-2: #123B78;
+    --chart-3: #08AD59;
+    --chart-4: #F59E0B;
+    --chart-5: #E5484D;
+    --radius: 1rem;
+    --sidebar: #092957;
+    --sidebar-foreground: #EBF8FF;
+    --sidebar-primary: #08AFA0;
+    --sidebar-primary-foreground: #FFFFFF;
+    --sidebar-accent: #123B78;
+    --sidebar-accent-foreground: #EBF8FF;
+    --sidebar-border: #123B78;
+    --sidebar-ring: #08AFA0;
 }
 
 .dark {
-    --background: oklch(0.145 0 0);
-    --foreground: oklch(0.985 0 0);
-    --card: oklch(0.205 0 0);
-    --card-foreground: oklch(0.985 0 0);
-    --popover: oklch(0.205 0 0);
-    --popover-foreground: oklch(0.985 0 0);
-    --primary: oklch(0.922 0 0);
-    --primary-foreground: oklch(0.205 0 0);
-    --secondary: oklch(0.269 0 0);
-    --secondary-foreground: oklch(0.985 0 0);
-    --muted: oklch(0.269 0 0);
-    --muted-foreground: oklch(0.708 0 0);
-    --accent: oklch(0.269 0 0);
-    --accent-foreground: oklch(0.985 0 0);
-    --destructive: oklch(0.704 0.191 22.216);
-    --border: oklch(1 0 0 / 10%);
-    --input: oklch(1 0 0 / 15%);
-    --ring: oklch(0.556 0 0);
-    --chart-1: oklch(0.87 0 0);
-    --chart-2: oklch(0.556 0 0);
-    --chart-3: oklch(0.439 0 0);
-    --chart-4: oklch(0.371 0 0);
-    --chart-5: oklch(0.269 0 0);
-    --sidebar: oklch(0.205 0 0);
-    --sidebar-foreground: oklch(0.985 0 0);
-    --sidebar-primary: oklch(0.488 0.243 264.376);
-    --sidebar-primary-foreground: oklch(0.985 0 0);
-    --sidebar-accent: oklch(0.269 0 0);
-    --sidebar-accent-foreground: oklch(0.985 0 0);
-    --sidebar-border: oklch(1 0 0 / 10%);
-    --sidebar-ring: oklch(0.556 0 0);
+    --background: #071A33;
+    --foreground: #EBF3FC;
+    --card: #0C2547;
+    --card-foreground: #EBF3FC;
+    --popover: #0C2547;
+    --popover-foreground: #EBF3FC;
+    --primary: #08AFA0;
+    --primary-foreground: #06251F;
+    --secondary: #123059;
+    --secondary-foreground: #D9ECFB;
+    --muted: #123059;
+    --muted-foreground: #8FA9C9;
+    --accent: #123B78;
+    --accent-foreground: #D9ECFB;
+    --destructive: #F26D72;
+    --border: rgba(255, 255, 255, 0.12);
+    --input: rgba(255, 255, 255, 0.16);
+    --ring: #08AFA0;
+    --chart-1: #08AFA0;
+    --chart-2: #6FA8F0;
+    --chart-3: #08AD59;
+    --chart-4: #F59E0B;
+    --chart-5: #E5484D;
+    --sidebar: #071A33;
+    --sidebar-foreground: #EBF3FC;
+    --sidebar-primary: #08AFA0;
+    --sidebar-primary-foreground: #06251F;
+    --sidebar-accent: #123059;
+    --sidebar-accent-foreground: #D9ECFB;
+    --sidebar-border: rgba(255, 255, 255, 0.12);
+    --sidebar-ring: #08AFA0;
 }
 
 @layer base {
@@ -127,4 +136,96 @@
   html {
     @apply font-sans;
     }
+}
+
+/* ---------- BoloToken brand utilities ---------- */
+
+.glass {
+    background: rgba(255, 255, 255, 0.72);
+    backdrop-filter: blur(20px) saturate(1.4);
+    -webkit-backdrop-filter: blur(20px) saturate(1.4);
+    border: 1px solid rgba(255, 255, 255, 0.55);
+}
+
+.glass-dark {
+    background: rgba(9, 41, 87, 0.55);
+    backdrop-filter: blur(18px) saturate(1.3);
+    -webkit-backdrop-filter: blur(18px) saturate(1.3);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+.hero-gradient {
+    background:
+        radial-gradient(1200px 500px at 8% -8%, rgba(8, 175, 160, 0.16), transparent 60%),
+        radial-gradient(1000px 520px at 96% 4%, rgba(18, 59, 120, 0.14), transparent 55%),
+        radial-gradient(900px 600px at 50% 115%, rgba(8, 173, 89, 0.10), transparent 60%),
+        linear-gradient(180deg, #F6F8FA 0%, #EDF5FD 55%, #F6F8FA 100%);
+    background-size: 200% 200%;
+    animation: gradient-pan 26s ease-in-out infinite;
+}
+
+@keyframes gradient-pan {
+    0%, 100% { background-position: 0% 0%; }
+    50% { background-position: 100% 100%; }
+}
+
+@keyframes floaty {
+    0%, 100% { transform: translateY(0) rotate(0deg); }
+    50% { transform: translateY(-16px) rotate(3deg); }
+}
+
+@keyframes wave-drift {
+    0% { transform: translateX(-6%) scaleY(1); }
+    50% { transform: translateX(6%) scaleY(1.08); }
+    100% { transform: translateX(-6%) scaleY(1); }
+}
+
+@keyframes shimmer {
+    0% { background-position: -400px 0; }
+    100% { background-position: 400px 0; }
+}
+
+.skeleton {
+    background: linear-gradient(90deg, #EDF2F7 25%, #F9FBFD 50%, #EDF2F7 75%);
+    background-size: 800px 100%;
+    animation: shimmer 1.4s linear infinite;
+}
+
+.float-slow { animation: floaty 9s ease-in-out infinite; }
+.float-slower { animation: floaty 13s ease-in-out 1.2s infinite; }
+
+/* Indic scripts fall back through Noto families the OS provides */
+.script-native {
+    font-family: 'Noto Sans', 'Noto Sans Devanagari', 'Noto Sans Gujarati', 'Noto Sans Bengali',
+        'Noto Sans Tamil', 'Noto Sans Telugu', 'Noto Sans Kannada', 'Noto Sans Malayalam',
+        'Noto Sans Gurmukhi', 'Noto Sans Oriya', 'Noto Nastaliq Urdu', 'Noto Sans Arabic',
+        'Noto Sans Ol Chiki', 'Inter Variable', sans-serif;
+}
+
+/* ---------- print: only the token card ---------- */
+@media print {
+    body * { visibility: hidden; }
+    .print-token, .print-token * { visibility: visible; }
+    .print-token {
+        position: fixed;
+        inset: 0 auto auto 0;
+        width: 100%;
+        box-shadow: none !important;
+    }
+    .no-print { display: none !important; }
+}
+
+/* ---------- reduced motion ---------- */
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+    }
+}
+
+/* focus rings: visible teal, per accessibility spec */
+:where(a, button, [role="button"], input, select, textarea, [tabindex]):focus-visible {
+    outline: 2px solid #08AFA0;
+    outline-offset: 2px;
 }
