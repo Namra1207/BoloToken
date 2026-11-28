@@ -194,3 +194,17 @@ local-run instructions above.
   Vite HMR for the frontend); no rebuild step needed for normal iteration. A
   restart is still needed after changing `.env`, `requirements.txt`, or
   `vite.config.ts`.
+
+
+## Run with Docker (one command)
+
+```bash
+cp .env.example .env      # then edit SECRET_KEY and ADMIN_INITIAL_PASSWORD
+docker compose up --build
+```
+
+Open http://localhost:3000. Staff sign in at /staff with username `admin` and your
+`ADMIN_INITIAL_PASSWORD`; you will be asked to set a new password the first time.
+The stack has three services: MongoDB (data kept in the `mongo_data` volume), the FastAPI
+backend (seeds demo doctors on start) and the React app served by nginx, which proxies
+/api to the backend.
