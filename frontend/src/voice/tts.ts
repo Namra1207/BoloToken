@@ -1,19 +1,24 @@
-// Assistant voice. Preference order per language:
-//   1. server TTS (ElevenLabs multilingual_v2) for languages it genuinely supports
-//   2. browser speechSynthesis — ONLY with a voice matching that language
-//   3. no audio (text stays on screen) — never read Gujarati with an English voice.
-// Sentences queue in order; mute/replay; UI updates never truncate speech.
+// TTSProvider (client side). Preference order per language:
+//   1. premium server voice (ElevenLabs multilingual v2) where it genuinely covers the language
+//   2. browser speechSynthesis — ONLY with a voice that matches the language
+//   3. basic server voice (OpenAI tts-1) — intelligible, English-accented; labelled as such
+//   4. no audio (text stays on screen) — never read Gujarati with an English voice
+// Sentences queue in order; mute/replay/stop; short phrases are cached in memory.
 
-import { apiGet } from "@/lib/api";
+import { voiceStatus } from "./asr";
 
 const MUTE_KEY = "bolotoken.muted";
+type Tier = "premium" | "basic";
 
 class Speaker {
   private muted = localStorage.getItem(MUTE_KEY) === "1";
   private chain: Promise<void> = Promise.resolve();
-  private ctx: AudioContext | null = null;
-  private serverLangs: string[] | null = null;
+  private audio: HTMLAudioElement | null = null;
+  private generation = 0;
   private last = { text: "", lang: "en" };
+  private failed = new Set<Tier>();
+  private cache = new Map<string, string>();
+  lastEngine = "";
 
   isMuted() { return this.muted; }
 
@@ -24,9 +29,9 @@ class Speaker {
   }
 
   stop() {
+    this.generation += 1;
     try { window.speechSynthesis?.cancel(); } catch { /* unsupported */ }
-    this.ctx?.close().catch(() => undefined);
-    this.ctx = null;
+    if (this.audio) { this.audio.pause(); this.audio = null; }
     this.chain = Promise.resolve();
   }
 
@@ -37,84 +42,85 @@ class Speaker {
   speak(text: string, lang: string): Promise<void> {
     this.last = { text, lang };
     if (this.muted || !text.trim()) return Promise.resolve();
-    const run = this.chain.then(() => this.speakAll(text, lang)).catch(() => undefined);
+    const gen = this.generation;
+    const run = this.chain.then(() => this.speakAll(text, lang, gen)).catch(() => undefined);
     this.chain = run;
     return run;
   }
 
-  private async speakAll(text: string, lang: string) {
+  /** Speak even when muted (TV announcements, voice previews). */
+  announce(text: string, lang: string): Promise<void> {
+    const gen = this.generation;
+    const run = this.chain.then(() => this.speakAll(text, lang, gen, true)).catch(() => undefined);
+    this.chain = run;
+    return run;
+  }
+
+  private async speakAll(text: string, lang: string, gen: number, force = false) {
+    const st = await voiceStatus();
+    const premium = st?.server_tts_languages.includes(lang) && !this.failed.has("premium");
+    const basic = st?.basic_tts_languages.includes(lang) && !this.failed.has("basic");
+    if (premium && (await this.speakServer(text, lang, "premium", gen))) return;
     const parts = text.split(/(?<=[।.!?؟])\s+/).filter((s) => s.trim());
-    for (const sentence of parts.length ? parts : [text]) {
-      if (this.muted) return;
-      if (!(await this.speakOne(sentence, lang))) return; // no compatible voice: stay silent
-    }
-  }
-
-  private async speakOne(text: string, lang: string): Promise<boolean> {
-    if (this.serverLangs === null) {
-      try {
-        const st = await apiGet<{ server_tts: boolean; server_tts_languages: string[] }>("/voice/status");
-        this.serverLangs = st.server_tts ? st.server_tts_languages : [];
-      } catch {
-        this.serverLangs = [];
+    if (this.browserVoice(lang)) {
+      for (const s of parts.length ? parts : [text]) {
+        if (gen !== this.generation || (!force && this.muted)) return;
+        await this.speakBrowser(s, lang);
       }
+      return;
     }
-    if (this.serverLangs.includes(lang)) {
-      if (await this.speakServer(text, lang).catch(() => false)) return true;
-      this.serverLangs = []; // server voice failing — stop retrying, use matching browser voices
-    }
-    return this.speakBrowser(text, lang);
+    if (basic) await this.speakServer(text, lang, "basic", gen);
   }
 
-  private async speakServer(text: string, lang: string): Promise<boolean> {
-    const res = await fetch("/api/voice/tts", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text, language: lang }),
+  private async speakServer(text: string, lang: string, tier: Tier, gen: number): Promise<boolean> {
+    const key = `${tier}|${lang}|${text}`;
+    let url = this.cache.get(key);
+    if (!url) {
+      const res = await fetch("/api/voice/tts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text, language: lang, tier }),
+      }).catch(() => null);
+      if (!res || !res.ok) { this.failed.add(tier); return false; }
+      this.lastEngine = res.headers.get("X-TTS-Engine") || tier;
+      url = URL.createObjectURL(await res.blob());
+      if (text.length < 160) this.cache.set(key, url);
+    }
+    if (gen !== this.generation) return true;
+    const el = new Audio(url);
+    this.audio = el;
+    return new Promise<boolean>((resolve) => {
+      el.onended = () => resolve(true);
+      el.onerror = () => resolve(false);
+      el.play().catch(() => resolve(false));
     });
-    if (!res.ok) return false;
-    const buf = await res.arrayBuffer();
-    const ctx = new AudioContext();
-    this.ctx = ctx;
-    try {
-      const audio = await ctx.decodeAudioData(buf);
-      return await new Promise<boolean>((resolve) => {
-        const src = ctx.createBufferSource();
-        src.buffer = audio;
-        src.connect(ctx.destination);
-        src.onended = () => { ctx.close().catch(() => undefined); resolve(true); };
-        src.start();
-      });
-    } catch {
-      ctx.close().catch(() => undefined);
-      return false;
-    }
   }
 
-  private async speakBrowser(text: string, lang: string): Promise<boolean> {
-    const synth = window.speechSynthesis;
-    if (!synth) return false;
-    let voices = synth.getVoices();
-    for (let i = 0; !voices.length && i < 10; i++) {
-      await new Promise((r) => setTimeout(r, 120)); // voices load lazily
-      voices = synth.getVoices();
-    }
+  browserVoice(lang: string): SpeechSynthesisVoice | undefined {
+    const voices = window.speechSynthesis?.getVoices() ?? [];
     const norm = (v: SpeechSynthesisVoice) => v.lang.replace("_", "-").toLowerCase();
-    const voice =
-      voices.find((v) => norm(v) === `${lang}-in`) ??
+    return voices.find((v) => norm(v) === `${lang}-in`) ??
       voices.find((v) => norm(v).startsWith(`${lang}-`)) ??
       voices.find((v) => norm(v) === lang);
-    if (!voice) return false;
+  }
+
+  private speakBrowser(text: string, lang: string): Promise<boolean> {
+    const voice = this.browserVoice(lang);
+    if (!voice) return Promise.resolve(false);
+    this.lastEngine = "browser";
     return new Promise<boolean>((resolve) => {
       const u = new SpeechSynthesisUtterance(text);
       u.voice = voice;
       u.lang = voice.lang;
-      u.rate = 0.97;
+      u.rate = 0.95;
       u.onend = () => resolve(true);
       u.onerror = () => resolve(false);
-      synth.speak(u);
+      window.speechSynthesis.speak(u);
     });
   }
 }
+
+// voices load lazily in Chrome
+try { window.speechSynthesis?.getVoices(); } catch { /* unsupported */ }
 
 export const speaker = new Speaker();

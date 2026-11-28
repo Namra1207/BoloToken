@@ -91,20 +91,29 @@ async def book(body: BookingIn):
         raise HTTPException(status_code=422, detail="please give a valid patient name")
     phone = norm_phone(body.phone)
     date = today_iso()
+    settings = await db.clinic_settings.find_one({"id": "settings"}) or {}
+    if settings.get("booking_open", True) is False:
+        raise HTTPException(status_code=423, detail="online booking is closed right now — please ask at the reception")
 
-    # Idempotent re-book: same patient + same doctor + same day still active → return the existing token.
+    # Idempotent re-book: same patient (phone + name, so family members sharing one phone each get
+    # their own token) + same doctor + same day still active → return the existing token.
     existing = await db.appointments.find_one(
         {"patient_phone": phone, "doctor_id": doctor["id"], "appt_date": date,
-         "status": {"$in": ACTIVE}})
+         "status": {"$in": ACTIVE},
+         "patient_name": {"$regex": f"^{re.escape(name)}$", "$options": "i"}})
     if existing:
         return _out(existing, duplicate=True)
+    limit = int(settings.get("max_tokens_per_doctor", 0) or 0)
+    if limit and await db.appointments.count_documents(
+            {"doctor_id": doctor["id"], "appt_date": date, "status": {"$ne": "cancelled"}}) >= limit:
+        raise HTTPException(status_code=409, detail="this doctor's tokens are full for today")
 
-    patient = await db.patients.find_one({"phone": phone})
+    # one patient record per (phone, name) — a family shares the phone, not the record
+    patient = await db.patients.find_one(
+        {"phone": phone, "name": {"$regex": f"^{re.escape(name)}$", "$options": "i"}})
     if not patient:
         patient = {"id": str(uuid.uuid4()), "name": name, "phone": phone, "created_at": now_utc()}
         await db.patients.insert_one(patient)
-    elif patient.get("name") != name:
-        await db.patients.update_one({"id": patient["id"]}, {"$set": {"name": name}})
 
     for _attempt in range(3):  # unique index is the final guard; retry on a lost race
         seq = await next_seq(doctor["id"], date)

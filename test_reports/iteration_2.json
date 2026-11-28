@@ -1,0 +1,141 @@
+{
+  "iteration": 2,
+  "mode": "retest",
+  "summary": "Retest of 7 acceptance-matrix criteria (Hindi repeat-STT fix, Kannada voice+booking, Gujarati voice+booking, global back button, demo-credentials removal/admin password change, admin logo change, no regressions). 11 browser checks (all passed after 2 were updated to drop stale 123456/empty-password creds and 3 were updated for a new intermediate 'family member?' step the booking flow now shows before the token page) + 62/62 backend pytest tests passed (49 pre-existing + 13 new across 4 new test files). One pre-existing high-severity data-integrity bug found (not caused by this session): the seeded doctor account Dr. Kavita Shah (dr.shah/shah123) no longer exists in the database.",
+  "passed": 17,
+  "failed": 0,
+  "bugs": [
+    {
+      "severity": "high",
+      "title": "Seeded doctor account 'Dr. Kavita Shah' (dr.shah/shah123) has been deleted from the database",
+      "evidence": "GET /api/admin/doctors (admin session) lists only Dr. Arjun Mehta, Dr. Priya Patel, Dr. Rajesh Mehra, and test-created rows — Dr. Kavita Shah is absent. POST /api/auth/login {username:'dr.shah',password:'shah123'} -> 401 'invalid username or password'. GET /api/admin/audit?limit=500 contains the row {\"ts\": \"2026-11-27T19:24:31.954000\", \"actor\": \"admin\", \"role\": \"admin\", \"action\": \"doctor_deleted\", \"target\": \"Dr. Kavita Shah\", \"details\": \"cancelled_active=0\"} — i.e. the admin account itself deleted this seeded doctor before this session started (a previous agent's test_bolotoken.py conftest already carries a code comment dated for this retest noting the same finding and using dr.mehra as a stand-in doctor fixture). This is a seed-data loss, not something this session's checks did — none of my checks or the pre-existing suite delete seed doctors. Flagged per 'seed data may hold the user's real data' — action item: an admin or seed script needs to re-create Dr. Kavita Shah (username dr.shah / password shah123) since that account is referenced by the briefing's seed_facts and by UI copy that may still reference her.",
+      "criterion": "No regressions on previously passing features (seed-data integrity)"
+    }
+  ],
+  "action_items": [
+    "Re-provision the deleted seeded doctor account Dr. Kavita Shah (dr.shah/shah123) — currently absent from the doctors collection; queue-ops and any UI copy referencing her will be affected until restored. Testing agent worked around this by using Dr. Rajesh Mehra in the queue-ops browser check and dr.mehra in the backend doctor-role-scope fixture (both already done by a prior session) to avoid being blocked.",
+    "Note: 3 previously-passing browser checks (patient-books-token-by-text, patient-cancel-token-and-track, and the new kannada/gujarati booking checks) needed updating because the booking flow now shows an intermediate 'book for a family member?' card (booked-tokens-card / open-first-token-button) before the token page is reached, instead of navigating straight to the token page after confirm-booking-button. This matches the still-passing family-booking backend suite, so it looks like an intentional UI change, not a bug — flagging only because it broke the old checks' assumptions."
+  ],
+  "retest_needed": false,
+  "checks": [
+    {
+      "criterion": "Reported bug: Hindi chat transcript kept re-typing what was already said and never stopped",
+      "name": "test_collapse_repeats_squashes_looping_phrase / test_collapse_repeats_leaves_non_repeating_text_untouched / test_collapse_repeats_single_word_loop / test_transcribe_of_synthetically_looped_hindi_audio_collapses",
+      "lane": "backend",
+      "status": "passed",
+      "evidence": "pytest tests/test_tscheck_hindi_repeat_collapse.py: collapse_repeats('डॉक्टर मेहता को डॉक्टर मेहता को डॉक्टर मेहता को दिखाना है') == 'डॉक्टर मेहता को दिखाना है'; non-repeating text passes through unchanged; 'हाँ हाँ हाँ हाँ' -> 'हाँ'; TTS->transcribe Hindi round trip returns no back-to-back duplicated 1/2/3-word sequences. 4 passed."
+    },
+    {
+      "criterion": "Hindi STT round trip returns the sentence once (not repeated)",
+      "name": "test_tts_then_transcribe_hindi_roundtrip / test_transcribe_rejects_tiny_silent_audio",
+      "lane": "backend",
+      "status": "passed",
+      "evidence": "pytest tests/test_tscheck_voice_transcribe.py (pre-existing, re-run): POST /voice/tts {language:'hi'} -> 200 mp3; POST /voice/transcribe language=hi -> 200, text contains 'मेहता' once, engine in (google_web, openai_whisper); 500-byte silent clip -> 422. 2 passed."
+    },
+    {
+      "criterion": "Kannada fully works — speech in and speech back",
+      "name": "test_status_lists_kannada_and_gujarati / test_tts_then_transcribe_kannada_roundtrip / test_match_doctor_kannada_and_gujarati_unambiguous",
+      "lane": "backend",
+      "status": "passed",
+      "evidence": "pytest tests/test_tscheck_voice_kannada_gujarati.py: GET /voice/status server_tts_languages includes kn & gu; POST /voice/tts {text:'ನನಗೆ ಇಂದು ಡಾಕ್ಟರ್ ಮೆಹ್ತಾ...', language:'kn'} -> 200, header x-tts-engine=edge_tts, audio>1200B; POST /voice/transcribe language=kn on that audio -> 200, text contains 'ಮೆಹ್ತಾ', engine=google_web; POST /voice/match-doctor {'transcript':'ಡಾಕ್ಟರ್ ಮೆಹ್ತಾ'} -> ambiguous=false, matches[0].name contains 'Mehta'."
+    },
+    {
+      "criterion": "Kannada fully works — booking UI (type Kannada, confirm, complete, glyphs render)",
+      "name": "kannada-full-text-booking-completes",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "/book -> lang-option-kn -> typed 'ಡಾಕ್ಟರ್ ಮೆಹ್ತಾ' -> quick-reply-yes appears with chat-transcript containing 'ಮೆಹ್ತಾ' -> confirmed -> typed TEST_Kannada Patient + fresh phone -> confirmed -> review-card -> confirm-booking-button -> booked-tokens-card shown (transcript contains Kannada Unicode glyphs U+0C80-U+0CFF, not boxes) -> open-first-token-button -> token-page with token-number visible."
+    },
+    {
+      "criterion": "Gujarati speech in and speech back",
+      "name": "test_tts_then_transcribe_gujarati_roundtrip",
+      "lane": "backend",
+      "status": "passed",
+      "evidence": "pytest tests/test_tscheck_voice_kannada_gujarati.py: POST /voice/tts {text:'મારે આજે ડોક્ટર મહેતાને મળવું છે', language:'gu'} -> 200, header x-tts-engine=edge_tts; POST /voice/transcribe language=gu -> 200, text contains 'મહેતા'; match-doctor with 'ડોક્ટર મહેતા' -> ambiguous=false, name contains 'Mehta'."
+    },
+    {
+      "criterion": "Gujarati speech back + typed booking completes with 'હા'",
+      "name": "gujarati-full-text-booking-completes",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "/book -> lang-option-gu -> typed 'ડોક્ટર મહેતા' -> quick-reply-yes with transcript containing 'મહેતા' -> confirmed (localized yes button, which renders 'હા') -> name + fresh phone -> confirmed -> review-card -> confirm-booking-button -> booked-tokens-card -> open-first-token-button -> token-page with token-number visible."
+    },
+    {
+      "criterion": "Global Back button",
+      "name": "global-back-button-navigates-and-direct-load",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "/ -> patient-portal-card -> /book shows global-back-button -> click -> back to landing-page. Direct load of /staff (no history) -> back -> landing-page. /tv back button has dark classes (border-white/20). /track shows global-back-button."
+    },
+    {
+      "criterion": "Demo credentials removed; admin username changed",
+      "name": "admin-login-empty-password",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "/staff page text contains no '123456' or 'demo' hints; login 123456/'' -> stays on staff-login-page (admin-console not shown); login admin/BoloAdmin@2026 -> admin-console + all 7 admin-tab-* visible."
+    },
+    {
+      "criterion": "Demo credentials removed; admin password change works",
+      "name": "test_old_demo_username_123456_no_longer_works / test_admin_can_change_password_then_restore",
+      "lane": "backend",
+      "status": "passed",
+      "evidence": "pytest tests/test_tscheck_demo_credentials_removed.py: POST /auth/login {'123456',''} -> 401/422; {'123456','123456'} -> 401. POST /auth/change-password (admin session) BoloAdmin@2026 -> TscheckTemp@2026! -> 200 ok:true; immediately changed back -> 200; GET /admin/settings still 200 afterward confirming session+password integrity preserved."
+    },
+    {
+      "criterion": "Admin can change the logo",
+      "name": "admin-changes-logo-and-resets",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "Admin -> Settings -> logo-upload-input accepted a tiny PNG -> logo-preview visible; /book and / headers show img data-testid=custom-logo; logo-reset-button -> logo-preview disappears, custom-logo count 0 on landing page afterward (restored to default)."
+    },
+    {
+      "criterion": "Admin can change the logo (API validation)",
+      "name": "test_admin_can_set_and_reset_logo / test_non_image_logo_data_rejected / test_oversized_logo_rejected",
+      "lane": "backend",
+      "status": "passed",
+      "evidence": "pytest tests/test_tscheck_logo_branding.py: PUT /admin/settings {logo_data: 'data:image/png;base64,...'} -> 200, persisted value readable from GET /display/branding, then reset to '' and confirmed empty; non-image data-uri -> 422; 600KB base64 payload -> 413/422. 3 passed, logo restored to default in finally block."
+    },
+    {
+      "criterion": "No regressions — landing page",
+      "name": "landing-shows-two-portals",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "/ renders landing-page with patient-portal-card and staff-portal-card; navigation to /book and /staff confirmed."
+    },
+    {
+      "criterion": "No regressions — admin creates doctor login, doctor role scope",
+      "name": "admin-creates-doctor-login",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "Updated to use admin/BoloAdmin@2026 (old 123456/'' no longer works) — admin -> Doctors tab -> created tscheck.doc.<ts> -> logged in as that doctor -> doctor-dashboard + analytics tab visible; GET /api/admin/stats from doctor session -> 403."
+    },
+    {
+      "criterion": "No regressions — queue ops (call next, swap, pause/resume, no-show)",
+      "name": "queue-ops-call-next-swap-pause",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "Updated to use admin/BoloAdmin@2026 and Dr. Rajesh Mehra (Dr. Kavita Shah missing from DB — see bug above). Booked 2 fresh TEST_ tokens, swap-mode swap confirmed position change via GET /api/queue/{id}, pause/resume banner toggled, no-show set on own fixture row only."
+    },
+    {
+      "criterion": "No regressions — patient text booking + cancel/track",
+      "name": "patient-books-token-by-text / patient-cancel-token-and-track",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "Both updated for the new booked-tokens-card/open-first-token-button intermediate step before token-page. Hindi text booking completes to token-page with token-number/token-qr/queue-position/est-wait; cancel-token-button -> confirm-cancel-token-button -> status-badge-cancelled; /track with same phone shows track-results."
+    },
+    {
+      "criterion": "No regressions — Urdu RTL + public ingress smoke",
+      "name": "urdu-language-rtl-view / preview-url-landing-smoke",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "/book lang-option-ur -> conversation-view dir=rtl, Urdu-range transcript text. https://bolotoken--0n7lzsdu.preview.emergentagent.com/ loads landing-page with both portal cards."
+    },
+    {
+      "criterion": "No regressions — full backend suite",
+      "name": "pytest tests/ (62 tests)",
+      "lane": "backend",
+      "status": "passed",
+      "evidence": "cd /app/backend && python -m pytest -q: 62 passed in 15.18s (49 pre-existing: family booking, master controls, settings, translation review, tv display, voice lab, voice transcribe, bolotoken core; +13 new across the 4 files added this iteration)."
+    }
+  ]
+}

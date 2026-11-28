@@ -1,6 +1,7 @@
 """Admin console API: stats, doctor management, settings, audit, voice analytics, CSV reports."""
 
 import csv
+import re
 import io
 import uuid
 from datetime import datetime, timedelta, timezone
@@ -40,6 +41,33 @@ async def get_settings(_: dict = Depends(require_admin)):
 async def put_settings(body: ClinicSettingsUpdate, user: dict = Depends(require_admin)):
     doc = await get_settings_doc()
     updates = {k: v for k, v in body.model_dump().items() if v is not None}
+    logo = updates.get("logo_data")
+    if logo:
+        if not re.match(r"^data:image/(png|jpeg|webp|svg\+xml);base64,", logo):
+            raise HTTPException(status_code=422, detail="logo must be a PNG, JPG, WEBP or SVG image")
+        if len(logo) > 700_000:
+            raise HTTPException(status_code=413, detail="logo is too large — keep it under 500 KB")
+    if "footer_text" in updates:
+        updates["footer_text"] = updates["footer_text"].strip()[:300]
+    if "footer_links" in updates:
+        links = []
+        for link in updates["footer_links"][:8]:
+            label, url = link["label"].strip()[:40], link["url"].strip()[:300]
+            if not label or not url:
+                continue
+            # only safe schemes — never javascript: or data: in a public link
+            if not re.match(r"^(https?://|tel:|mailto:|/)", url, re.I):
+                raise HTTPException(status_code=422, detail=f"link '{label}' must start with https://, tel:, mailto: or /")
+            links.append({"label": label, "url": url})
+        updates["footer_links"] = links
+    if "dashboard_refresh_secs" in updates:
+        updates["dashboard_refresh_secs"] = max(3, min(120, updates["dashboard_refresh_secs"]))
+    if "tv_repeat" in updates:
+        updates["tv_repeat"] = max(1, min(3, updates["tv_repeat"]))
+    if "max_tokens_per_doctor" in updates:
+        updates["max_tokens_per_doctor"] = max(0, updates["max_tokens_per_doctor"])
+    if "avg_consult_mins" in updates:
+        updates["avg_consult_mins"] = max(3, min(120, updates["avg_consult_mins"]))
     await db.clinic_settings.update_one({"id": "settings"}, {"$set": updates}, upsert=True)
     await audit("settings_updated", actor=user["username"], role="admin", details=", ".join(updates.keys()))
     doc.update(updates)
@@ -194,7 +222,7 @@ async def create_doctor(body: DoctorCreate, user: dict = Depends(require_admin))
     user_id = str(uuid.uuid4())
     await db.users.insert_one({
         "id": user_id, "role": "doctor", "username": username, "name": body.name.strip(),
-        "password_hash": hash_password(body.password), "active": True,
+        "password_hash": hash_password(body.password), "active": True, "must_change_password": True,
         "created_at": datetime.now(timezone.utc),
     })
     doc_id = str(uuid.uuid4())
@@ -249,7 +277,8 @@ async def reset_password(doctor_id: str, body: PasswordReset, user: dict = Depen
     if len(body.new_password) < 4:
         raise HTTPException(status_code=422, detail="password must be at least 4 characters")
     await db.users.update_one({"id": doc.get("user_id", "")},
-                              {"$set": {"password_hash": hash_password(body.new_password)}})
+                              {"$set": {"password_hash": hash_password(body.new_password),
+                                        "must_change_password": True}})
     await audit("doctor_password_reset", actor=user["username"], role="admin", target=doc["name"])
     return {"ok": True}
 

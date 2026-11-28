@@ -1,5 +1,5 @@
 // The 25-language catalog. Honest voice-support labels:
-//  - "tested": clinically intended primary languages (English, Hindi, Gujarati)
+//  - "tested": verified end-to-end speech in + speech out (English, Hindi, Gujarati, Kannada)
 //  - "partial": a browser speech engine locale is typically available but NOT clinically tested
 //  - "text": translated interface only — no verified voice recognition
 // The 22 Eighth Schedule languages are flagged `schedule: true`; English, Bhojpuri and
@@ -25,7 +25,7 @@ export const LANGUAGES: Language[] = [
   { code: "ta", name: "Tamil", native: "தமிழ்", bcp47: "ta-IN", rtl: false, support: "partial", schedule: true },
   { code: "te", name: "Telugu", native: "తెలుగు", bcp47: "te-IN", rtl: false, support: "partial", schedule: true },
   { code: "mr", name: "Marathi", native: "मराठी", bcp47: "mr-IN", rtl: false, support: "partial", schedule: true },
-  { code: "kn", name: "Kannada", native: "ಕನ್ನಡ", bcp47: "kn-IN", rtl: false, support: "partial", schedule: true },
+  { code: "kn", name: "Kannada", native: "ಕನ್ನಡ", bcp47: "kn-IN", rtl: false, support: "tested", schedule: true },
   { code: "ml", name: "Malayalam", native: "മലയാളം", bcp47: "ml-IN", rtl: false, support: "partial", schedule: true },
   { code: "pa", name: "Punjabi", native: "ਪੰਜਾਬੀ", bcp47: "pa-Guru-IN", rtl: false, support: "partial", schedule: true },
   { code: "or", name: "Odia", native: "ଓଡ଼ିଆ", bcp47: "or-IN", rtl: false, support: "partial", schedule: true },
@@ -50,3 +50,23 @@ export function findLanguage(code: string): Language | undefined {
 }
 
 export const RECENT_KEY = "bolotoken.recent-languages";
+
+/* Voice capability registry — kept separate from the language menu on purpose.
+   stt: "verified" (tested end-to-end) · "limited" (engine has a model, not native-speaker tested)
+        · "proxy" (hinted via a related language model) · "none"
+   tts: "natural" (native-sounding server voice) · "accented" (intelligible, English accent)
+        · "device" (only if this device has a matching voice) */
+export type SttCap = "verified" | "limited" | "proxy" | "none";
+export type TtsCap = "natural" | "accented" | "device";
+
+const STT_LIMITED = ["bn", "ta", "te", "mr", "ml", "pa", "ur", "as", "ne", "sa", "sd", "or"];
+const STT_PROXY = ["mai", "bho", "raj", "doi", "brx", "kok", "ks"];
+const TTS_NATURAL = ["en", "hi", "gu", "kn", "ta", "te", "ml", "mr", "bn", "ur", "ne", "mai", "bho", "raj", "doi", "kok", "sa"];
+const TTS_ACCENTED = ["pa", "as", "sd"];
+
+export function voiceCaps(code: string): { stt: SttCap; tts: TtsCap } {
+  const stt: SttCap = ["en", "hi", "gu", "kn"].includes(code) ? "verified"
+    : STT_LIMITED.includes(code) ? "limited" : STT_PROXY.includes(code) ? "proxy" : "none";
+  const tts: TtsCap = TTS_NATURAL.includes(code) ? "natural" : TTS_ACCENTED.includes(code) ? "accented" : "device";
+  return { stt, tts };
+}

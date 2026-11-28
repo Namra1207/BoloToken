@@ -15,13 +15,14 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { useLang } from "@/i18n";
-import { LANGUAGES, type Language } from "@/i18n/languages";
+import { LANGUAGES, voiceCaps, type Language } from "@/i18n/languages";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { apiGet, apiPost } from "@/lib/api";
 import { dateLabel, num } from "@/lib/format";
 import type { Appointment, DoctorPublic } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { Conversation, type Effect, type Suggestion } from "@/voice/conversation";
-import { pickEngine, startLevelMeter, type AsrEngine, type LevelMeter } from "@/voice/asr";
+import { getEnginePref, pickEngine, setEnginePref, type AsrEngine, type EnginePref } from "@/voice/asr";
 import { speaker } from "@/voice/tts";
 
 const MAX_RECORD_SECS = 45;
@@ -90,7 +91,7 @@ function LanguagePicker({ onDone }: { onDone: () => void }) {
         ))}
       </div>
       <p className="mt-5 text-xs text-[#718096]">
-        Voice "tested" = English, Hindi, Gujarati. "Partial" = your browser/server engine may recognise it, not clinically tested.
+        Voice "tested" = English, Hindi, Gujarati, Kannada (speech in and natural speech out verified). "Partial" = a speech engine covers it, not native-speaker tested.
         "Text support" = translated interface; please type. 22 Eighth-Schedule languages + English, Bhojpuri, Rajasthani.
       </p>
     </div>
@@ -111,7 +112,9 @@ function ConversationView({ onChangeLang }: { onChangeLang: () => void }) {
   const [secs, setSecs] = useState(0);
   const [booking, setBooking] = useState(false);
   const engine = useRef<AsrEngine | null>(null);
-  const meter = useRef<LevelMeter | null>(null);
+  const [enginePref, setPref] = useState<EnginePref>(getEnginePref());
+  const [booked, setBooked] = useState<Appointment[]>([]);
+  const stopRef = useRef<() => void>(() => undefined);
   const bands = useRef<number[] | null>(null);
   const autoSend = useRef<number | null>(null);
   const started = useRef(false);
@@ -120,7 +123,8 @@ function ConversationView({ onChangeLang }: { onChangeLang: () => void }) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
 
   const { data: doctors } = useQuery({ queryKey: ["doctors"], queryFn: () => apiGet<DoctorPublic[]>("/doctors"), retry: 1 });
-  const voiceOk = lang.support !== "text";
+  const caps = voiceCaps(lang.code);
+  const voiceOk = caps.stt !== "none";
 
   const push = (role: Msg["role"], text: string) => setMsgs((m) => [...m, { id: ++msgId.current, role, text }]);
 
@@ -156,16 +160,21 @@ function ConversationView({ onChangeLang }: { onChangeLang: () => void }) {
       localStorage.removeItem(DRAFT_KEY);
       logVoice({ kind: "session", language: lang.code, engine: engine.current?.kind ?? "text", success: true,
         booking_completed: true, duration_ms: Date.now() - sessionStart.current, intent: "book" });
-      await say(t("bookingDone"));
-      navigate(`/token/${appt.id}`);
-    } catch {
+      setBooked((b) => (b.some((x) => x.id === appt.id) ? b : [...b, appt]));
+      const offer = conv.current.offerFamily();
+      setSuggestions(offer.suggestions ?? []);
+      setShowDoctors(false);
+      setStep(conv.current.step);
+      await say(`${t("tokenTitle")}: ${appt.token_label}. ${t(offer.reply)}`);
+    } catch (e) {
       conv.current.step = "review";
       setStep("review");
-      toast.error(navigator.onLine ? t("bookingFailed") : t("offline"));
+      const closed = e instanceof Error && "status" in e && (e as { status: number }).status === 423;
+      toast.error(closed ? t("bookingClosed") : navigator.onLine ? t("bookingFailed") : t("offline"));
     } finally {
       setBooking(false);
     }
-  }, [booking, lang.code, msgs, navigate, say, t, voiceOk]);
+  }, [booking, lang.code, msgs, say, t, voiceOk]);
 
   const send = useCallback(async (raw: string) => {
     const text = raw.trim();
@@ -223,22 +232,28 @@ function ConversationView({ onChangeLang }: { onChangeLang: () => void }) {
 
   const stopRecording = useCallback(async () => {
     const eng = engine.current;
-    meter.current?.stop();
-    meter.current = null;
+    engine.current = null;
     bands.current = null;
     if (!eng) return;
     setOrb("processing");
-    const tStart = Date.now();
     let text = "";
-    try { text = await eng.stop(); } catch { text = ""; }
-    logVoice({ kind: "asr", language: lang.code, engine: eng.kind, success: Boolean(text),
-      failure_reason: text ? "" : "empty_transcript", duration_ms: Date.now() - tStart + secs * 1000 });
+    let heard = false;
+    try {
+      const res = await eng.stop();
+      text = res.text;
+      heard = res.heardSpeech;
+      if (eng.kind === "web_speech") logVoice({ kind: "asr", language: lang.code, engine: "web_speech",
+        success: Boolean(text), failure_reason: text ? "" : "empty_transcript", duration_ms: res.latencyMs });
+    } catch { text = ""; }
     setOrb("idle");
-    if (!text) { toast.message(t("engineError")); return; }
+    if (!text) { toast.message(heard ? t("engineError") : t("tapToSpeak")); return; }
     // let the patient review/correct the transcript; auto-send after a short pause
     setInput(text);
     autoSend.current = window.setTimeout(() => { void send(text); }, 1800);
   }, [lang.code, secs, send, t]);
+
+  useEffect(() => { stopRef.current = () => { void stopRecording(); }; }, [stopRecording]);
+  useEffect(() => () => engine.current?.abort(), []);
 
   useEffect(() => {
     if (orb === "listening" && secs >= MAX_RECORD_SECS) void stopRecording();
@@ -248,22 +263,22 @@ function ConversationView({ onChangeLang }: { onChangeLang: () => void }) {
     speaker.stop();
     setSecs(0);
     try {
-      const eng = await pickEngine(lang.code, {
+      if (autoSend.current) { clearTimeout(autoSend.current); autoSend.current = null; }
+      setInput("");
+      const eng = await pickEngine(enginePref, {
         onPartial: (p) => setInput(p),
         onLevel: (b) => { bands.current = b; },
+        onAutoStop: () => stopRef.current(),
         onError: (m) => {
           if (m === "mic_denied") toast.error(t("micDenied"));
+          else if (m === "lang_unsupported") toast.message(t("sttNone"));
           else toast.message(t("engineError"));
           logVoice({ kind: "asr", language: lang.code, engine: "web_speech", success: false, failure_reason: m });
         },
       });
       if (!eng) { toast.error(t("engineError")); return; }
       engine.current = eng;
-      if (eng.kind === "web_speech") {
-        try { meter.current = await startLevelMeter((b) => { bands.current = b; }); }
-        catch { toast.error(t("micDenied")); return; }
-      }
-      await eng.start(lang.bcp47);
+      await eng.start(lang.code, lang.bcp47);
       setOrb("listening");
     } catch {
       toast.error(t("micDenied"));
@@ -348,6 +363,29 @@ function ConversationView({ onChangeLang }: { onChangeLang: () => void }) {
               </div>
             </motion.div>
           )}
+          {booked.length > 0 && (
+            <motion.div initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} className="rounded-2xl border border-[#08AD59]/40 bg-[#F0FDF4] p-5" data-testid="booked-tokens-card">
+              <p className="font-heading font-semibold text-[#065F46]">{t("familyTokensTitle")} ({num(booked.length, lang.code)})</p>
+              <div className="mt-3 space-y-2">
+                {booked.map((a) => (
+                  <div key={a.id} className="flex items-center justify-between rounded-xl bg-white px-4 py-2.5 shadow-xs" data-testid={`booked-token-${a.token_label}`}>
+                    <div>
+                      <p className="font-mono text-lg font-bold text-[#092957]">{a.token_label}</p>
+                      <p className="text-xs text-[#505F79]">{a.patient_name} · {a.doctor_name}</p>
+                    </div>
+                    <Button size="sm" variant="outline" data-testid={`view-token-${a.token_label}`} onClick={() => navigate(`/token/${a.id}`)}>{t("viewToken")}</Button>
+                  </div>
+                ))}
+              </div>
+              {(step === "family_offer" || step === "finished") && (
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <Button size="sm" data-testid="add-family-member-button" className="rounded-xl bg-[#08AFA0] hover:bg-[#07998B]"
+                    onClick={() => { push("user", t("addFamily")); void applyEffect(conv.current.startFamily()); }}>{t("addFamily")}</Button>
+                  <Button size="sm" variant="outline" data-testid="open-first-token-button" onClick={() => navigate(`/token/${booked[0].id}`)}>{t("viewToken")} →</Button>
+                </div>
+              )}
+            </motion.div>
+          )}
           {step === "cancelled" && (
             <div className="rounded-2xl border border-[#E2E8F0] bg-[#F6F8FA] p-4 text-sm">
               <Button onClick={restart} data-testid="start-new-booking-button" className="rounded-xl bg-[#123B78]">{t("restart")}</Button>
@@ -373,7 +411,23 @@ function ConversationView({ onChangeLang }: { onChangeLang: () => void }) {
               {orbLabel}{orb === "listening" && <span className="ms-2 font-mono text-[#08AFA0]" data-testid="recording-timer">0:{String(secs).padStart(2, "0")} / 0:{MAX_RECORD_SECS}</span>}
             </p>
             {orb === "listening" && <Waveform active getBands={() => bands.current} />}
-            {!voiceOk && <p className="text-center text-xs text-[#718096]">Voice is not verified for {lang.name} yet — please type your answers.</p>}
+            {!voiceOk && <p className="text-center text-xs text-[#718096]" data-testid="stt-none-note">{t("sttNone")}</p>}
+            {voiceOk && caps.stt !== "verified" && orb === "idle" && <p className="text-center text-xs text-[#B45309]" data-testid="stt-limited-note">{t("sttLimited")}</p>}
+            {autoSend.current !== null && input && <p className="text-center text-xs text-[#067A70]" data-testid="transcript-edit-hint">{t("editTranscript")}</p>}
+            {voiceOk && (
+              <div className="flex items-center gap-2 text-xs text-[#718096]">
+                <span>{t("voiceEngine")}</span>
+                <Select value={enginePref} onValueChange={(v: string) => { setPref(v as EnginePref); setEnginePref(v as EnginePref); }}>
+                  <SelectTrigger className="h-8 w-48 text-xs" data-testid="asr-engine-select"><SelectValue>{(v) => ({ auto: t("engineAuto"), server: t("engineServer"), local_whisper: t("engineLocal"), web_speech: t("engineBrowser") } as Record<string, string>)[v as string]}</SelectValue></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="auto" data-testid="asr-engine-auto">{t("engineAuto")}</SelectItem>
+                    <SelectItem value="server" data-testid="asr-engine-server">{t("engineServer")}</SelectItem>
+                    <SelectItem value="local_whisper" data-testid="asr-engine-local">{t("engineLocal")}</SelectItem>
+                    <SelectItem value="web_speech" data-testid="asr-engine-browser">{t("engineBrowser")}</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
           </div>
           <form className="mt-3 flex gap-2" onSubmit={(e) => { e.preventDefault(); void send(input); }}>
             <div className="relative flex-1">

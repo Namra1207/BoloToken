@@ -23,6 +23,10 @@ from lib.db import client, db, ensure_indexes
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     app.state.index_task = asyncio.create_task(ensure_indexes())  # background: a big index build must not block boot
+    from lib.auth import flag_default_passwords, migrate_admin
+    with suppress(Exception):
+        await migrate_admin()
+    app.state.pw_task = asyncio.create_task(flag_default_passwords())
     yield
     app.state.index_task.cancel()  # stop a build still running before its client closes
     with suppress(asyncio.CancelledError):
@@ -70,6 +74,9 @@ from routers.appointments import router as appointments_router
 from routers.queue import router as queue_router
 from routers.admin import router as admin_router
 from routers.voice import router as voice_router
+from routers.i18n import router as i18n_router
+from routers.display import router as display_router
+from routers.master import router as master_router
 
 api_router.include_router(auth_router)
 api_router.include_router(doctors_router)
@@ -77,6 +84,9 @@ api_router.include_router(appointments_router)
 api_router.include_router(queue_router)
 api_router.include_router(admin_router)
 api_router.include_router(voice_router)
+api_router.include_router(i18n_router)
+api_router.include_router(display_router)
+api_router.include_router(master_router)
 
 # Include the router in the main app
 app.include_router(api_router)

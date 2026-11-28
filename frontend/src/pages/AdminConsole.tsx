@@ -4,7 +4,11 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Ban, CalendarCheck, CheckCircle2, Clock, FileDown, Hourglass, Mic, Plus, Stethoscope, Users, XCircle } from "lucide-react";
+import { Ban, CalendarCheck, CheckCircle2, Clock, FileDown, Hourglass, Mic, Pencil, Plus, Stethoscope, Trash2, Users, XCircle } from "lucide-react";
+import { MasterControls } from "@/components/admin/MasterControls";
+import { TranslationReview } from "@/components/admin/TranslationReview";
+import { VoiceLab } from "@/components/admin/VoiceLab";
+import type { VoiceStatus } from "@/voice/asr";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { StaffShell } from "@/components/StaffShell";
 import { QueuePanel } from "@/components/QueuePanel";
@@ -20,7 +24,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ApiError, apiGet, apiPost, apiPut, apiDelete } from "@/lib/api";
 import { LANGUAGES } from "@/i18n/languages";
-import type { AdminStats, AuditEntry, ClinicSettings, DoctorAdminOut, DoctorCreate, VoiceAnalytics } from "@/lib/types";
+import type { AdminStats, AuditEntry, ClinicSettings, DoctorAdminOut, DoctorCreate, FooterLink, MasterResult, VoiceAnalytics } from "@/lib/types";
 
 const errMsg = (e: unknown) => (e instanceof ApiError && e.body && typeof e.body === "object" && "detail" in e.body ? String((e.body as { detail: unknown }).detail) : "Request failed");
 
@@ -30,7 +34,9 @@ const EMPTY_DOCTOR: DoctorCreate = {
 };
 
 function Dashboard() {
-  const { data: s } = useQuery({ queryKey: ["admin-stats"], queryFn: () => apiGet<AdminStats>("/admin/stats"), refetchInterval: 8000 });
+  const { data: cfg } = useQuery({ queryKey: ["settings"], queryFn: () => apiGet<ClinicSettings>("/admin/settings") });
+  const { data: s } = useQuery({ queryKey: ["admin-stats"], queryFn: () => apiGet<AdminStats>("/admin/stats"),
+    refetchInterval: Math.max(3, cfg?.dashboard_refresh_secs ?? 8) * 1000 });
   return (
     <div className="space-y-5">
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
@@ -90,6 +96,8 @@ function Doctors({ doctors }: { doctors: DoctorAdminOut[] }) {
   const [form, setForm] = useState<DoctorCreate>(EMPTY_DOCTOR);
   const [variants, setVariants] = useState("");
   const [resetFor, setResetFor] = useState<DoctorAdminOut | null>(null);
+  const [editing, setEditing] = useState<DoctorAdminOut | null>(null);
+  const [deleting, setDeleting] = useState<DoctorAdminOut | null>(null);
   const [newPw, setNewPw] = useState("");
   const done = () => { void qc.invalidateQueries({ queryKey: ["admin-doctors"] }); void qc.invalidateQueries({ queryKey: ["doctors"] }); };
 
@@ -101,6 +109,18 @@ function Doctors({ doctors }: { doctors: DoctorAdminOut[] }) {
   const toggle = useMutation({
     mutationFn: (d: DoctorAdminOut) => (d.active ? apiDelete(`/admin/doctors/${d.id}`) : apiPut(`/admin/doctors/${d.id}`, { active: true })),
     onSuccess: () => { toast.success("Doctor updated"); done(); },
+    onError: (e) => toast.error(errMsg(e)),
+  });
+  const saveEdit = useMutation({
+    mutationFn: (d: DoctorAdminOut) => apiPut<DoctorAdminOut>(`/admin/doctors/${d.id}`, {
+      name: d.name, specialization: d.specialization, avg_consult_mins: d.avg_consult_mins, start_time: d.start_time,
+      end_time: d.end_time, about: d.about, name_variants: d.name_variants, languages: d.languages }),
+    onSuccess: (d) => { toast.success(`${d.name} saved`); setEditing(null); done(); },
+    onError: (e) => toast.error(errMsg(e)),
+  });
+  const remove = useMutation({
+    mutationFn: (d: DoctorAdminOut) => apiDelete<MasterResult>(`/admin/doctors/${d.id}/permanent?confirm=true`),
+    onSuccess: () => { toast.success("Doctor profile deleted"); setDeleting(null); done(); },
     onError: (e) => toast.error(errMsg(e)),
   });
   const reset = useMutation({
@@ -134,8 +154,10 @@ function Doctors({ doctors }: { doctors: DoctorAdminOut[] }) {
                 <TableCell>{d.start_time}–{d.end_time}</TableCell>
                 <TableCell>{d.active ? <Badge className="bg-[#D1FAE5] text-[#065F46]">Active</Badge> : <Badge variant="outline">Inactive</Badge>}</TableCell>
                 <TableCell className="space-x-2 text-right">
+                  <Button size="sm" variant="outline" data-testid={`edit-doctor-${d.username}`} onClick={() => setEditing({ ...d })}><Pencil className="me-1 h-3.5 w-3.5" />Edit</Button>
                   <Button size="sm" variant="outline" data-testid={`reset-password-${d.username}`} onClick={() => setResetFor(d)}>Reset password</Button>
                   <Button size="sm" variant="outline" data-testid={`toggle-doctor-${d.username}`} onClick={() => toggle.mutate(d)}>{d.active ? "Deactivate" : "Activate"}</Button>
+                  <Button size="sm" variant="outline" data-testid={`delete-doctor-${d.username}`} onClick={() => setDeleting(d)} className="border-[#FCA5A5] text-[#B91C1C] hover:bg-[#FEE2E2]"><Trash2 className="h-3.5 w-3.5" /></Button>
                 </TableCell>
               </TableRow>
             ))}
@@ -166,6 +188,40 @@ function Doctors({ doctors }: { doctors: DoctorAdminOut[] }) {
         </DialogContent>
       </Dialog>
 
+      <Dialog open={Boolean(editing)} onOpenChange={(o) => !o && setEditing(null)}>
+        <DialogContent className="sm:max-w-lg" data-testid="edit-doctor-dialog">
+          <DialogHeader><DialogTitle>Edit doctor profile</DialogTitle></DialogHeader>
+          {editing && (
+            <div className="grid grid-cols-2 gap-3">
+              {([["name", "Full name"], ["specialization", "Specialization"], ["start_time", "Start (HH:MM)"], ["end_time", "End (HH:MM)"], ["avg_consult_mins", "Avg consult (min)"], ["about", "About"]] as const).map(([k, label]) => (
+                <div key={k} className="space-y-1">
+                  <Label htmlFor={`edit-${k}`}>{label}</Label>
+                  <Input id={`edit-${k}`} data-testid={`edit-doctor-${k}`} value={String(editing[k])} type={k === "avg_consult_mins" ? "number" : "text"}
+                    onChange={(e) => setEditing({ ...editing, [k]: k === "avg_consult_mins" ? Number(e.target.value) : e.target.value })} />
+                </div>
+              ))}
+              <div className="col-span-2 space-y-1">
+                <Label htmlFor="edit-variants">Spoken name variants (comma separated)</Label>
+                <Input id="edit-variants" data-testid="edit-doctor-variants" value={editing.name_variants.join(", ")}
+                  onChange={(e) => setEditing({ ...editing, name_variants: e.target.value.split(",").map((v) => v.trim()).filter(Boolean) })} />
+              </div>
+            </div>
+          )}
+          <DialogFooter><Button data-testid="save-edit-doctor-button" disabled={saveEdit.isPending} onClick={() => editing && saveEdit.mutate(editing)} className="bg-[#123B78]">Save changes</Button></DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={Boolean(deleting)} onOpenChange={(o) => !o && setDeleting(null)}>
+        <DialogContent data-testid="delete-doctor-dialog">
+          <DialogHeader><DialogTitle>Delete {deleting?.name} permanently?</DialogTitle></DialogHeader>
+          <p className="text-sm text-[#505F79]">Removes the profile and login. Their waiting tokens today are cancelled; past records keep the name for reports. Use “Deactivate” instead to keep the account.</p>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setDeleting(null)}>Keep</Button>
+            <Button data-testid="confirm-delete-doctor-button" disabled={remove.isPending} onClick={() => deleting && remove.mutate(deleting)} className="bg-[#E5484D] hover:bg-[#C93C40]">Delete permanently</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
       <Dialog open={Boolean(resetFor)} onOpenChange={(o) => !o && setResetFor(null)}>
         <DialogContent data-testid="reset-password-dialog">
           <DialogHeader><DialogTitle>Reset password — {resetFor?.name}</DialogTitle></DialogHeader>
@@ -179,16 +235,21 @@ function Doctors({ doctors }: { doctors: DoctorAdminOut[] }) {
 
 function VoiceAI() {
   const { data: v } = useQuery({ queryKey: ["voice-analytics"], queryFn: () => apiGet<VoiceAnalytics>("/admin/voice-analytics") });
-  const { data: st } = useQuery({ queryKey: ["voice-status"], queryFn: () => apiGet<{ server_asr: boolean; server_tts: boolean; server_tts_languages: string[] }>("/voice/status") });
+  const { data: st } = useQuery({ queryKey: ["voice-status"], queryFn: () => apiGet<VoiceStatus>("/voice/status") });
+  const recheck = useMutation({ mutationFn: () => apiPost<VoiceStatus>("/voice/recheck"), onSuccess: () => { toast.success("Voice engines re-checked"); } });
+  const eng = (id: string) => st?.stt_engines.find((e) => e.id === id)?.available ?? false;
   const browserAsr = typeof window !== "undefined" && ("SpeechRecognition" in window || "webkitSpeechRecognition" in window);
   const name = (c: string) => LANGUAGES.find((l) => l.code === c)?.name ?? c;
   return (
     <div className="space-y-5">
-      <div className="grid gap-3 sm:grid-cols-3" data-testid="engine-status-panel">
+      <div className="flex justify-end"><Button size="sm" variant="outline" data-testid="voice-recheck-button" onClick={() => recheck.mutate()}>Re-check engines</Button></div>
+      <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-5" data-testid="engine-status-panel">
         {[
-          ["Browser speech (engine 1)", browserAsr, "Web Speech API in this browser"],
-          ["Server ASR — ElevenLabs Scribe (engine 2)", st?.server_asr ?? false, "Fallback transcription; audio never stored"],
-          ["Server TTS — ElevenLabs", st?.server_tts ?? false, `Languages: ${(st?.server_tts_languages ?? []).join(", ") || "—"}; others use matching browser voices`],
+          ["Cloud STT — OpenAI Whisper (default)", eng("openai_whisper"), "Primary recognition with automatic fallback; audio never stored"],
+          ["Local STT — faster-whisper CPU", eng("local_whisper"), "Free & offline on this server (base model, INT8)"],
+          ["ElevenLabs (Scribe + natural voices)", eng("elevenlabs_scribe"), st?.elevenlabs_problem || `Natural voices: ${(st?.server_tts_languages ?? []).join(", ") || "—"}`],
+          ["Basic TTS — OpenAI tts-1", (st?.basic_tts_languages.length ?? 0) > 0, "Intelligible, English-accented; used only when no native voice exists"],
+          ["Browser speech recognition", browserAsr, "Optional engine; unreliable on Android"],
         ].map(([label, ok, note]) => (
           <div key={String(label)} className="rounded-2xl border border-[#E2E8F0] bg-white p-4">
             <p className="flex items-center gap-2 text-sm font-semibold text-[#092957]"><Mic className="h-4 w-4 text-[#08AFA0]" />{String(label)}</p>
@@ -233,21 +294,57 @@ function Settings() {
   const [form, setForm] = useState<ClinicSettings | null>(null);
   useEffect(() => { if (data && !form) setForm(data); }, [data, form]);
   const save = useMutation({
-    mutationFn: () => apiPut<ClinicSettings>("/admin/settings", form),
-    onSuccess: () => { toast.success("Settings saved"); void qc.invalidateQueries({ queryKey: ["settings"] }); },
+    mutationFn: (body?: Partial<ClinicSettings>) => apiPut<ClinicSettings>("/admin/settings", body ?? form),
+    onSuccess: (s) => { setForm(s); toast.success("Settings saved"); void qc.invalidateQueries({ queryKey: ["settings"] }); void qc.invalidateQueries({ queryKey: ["branding"] }); },
     onError: (e) => toast.error(errMsg(e)),
   });
+  const pickLogo = (file: File | undefined) => {
+    if (!file) return;
+    if (file.size > 500_000) { toast.error("Logo is too large — keep it under 500 KB"); return; }
+    const reader = new FileReader();
+    reader.onload = () => save.mutate({ logo_data: String(reader.result) });
+    reader.readAsDataURL(file);
+  };
   if (!form) return <div className="skeleton h-64 rounded-2xl" />;
   const f = (k: keyof ClinicSettings, label: string) => (
     <div className="space-y-1">
       <Label htmlFor={`set-${k}`}>{label}</Label>
       <Input id={`set-${k}`} data-testid={`settings-${k}`} value={String(form[k])}
-        onChange={(e) => setForm({ ...form, [k]: k === "avg_consult_mins" ? Number(e.target.value) : e.target.value })} />
+        onChange={(e) => setForm({ ...form, [k]: typeof form[k] === "number" ? Number(e.target.value) : e.target.value })} />
     </div>
   );
   return (
-    <form className="grid gap-4 rounded-2xl border border-[#E2E8F0] bg-white p-6 sm:grid-cols-2" onSubmit={(e) => { e.preventDefault(); save.mutate(); }} data-testid="settings-form">
-      {f("name", "Clinic name")}{f("phone", "Contact phone")}{f("address", "Address")}{f("opening_hours", "Opening hours & holidays")}{f("avg_consult_mins", "Default consultation (min)")}
+    <div className="space-y-5">
+    <div className="grid gap-5 lg:grid-cols-2">
+      <div className="flex items-center gap-4 rounded-2xl border border-[#E2E8F0] bg-white p-5" data-testid="logo-settings">
+        <span className="flex h-16 w-16 items-center justify-center overflow-hidden rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC]">
+          {form.logo_data ? <img src={form.logo_data} alt="Clinic logo" className="h-full w-full object-contain" data-testid="logo-preview" /> : <span className="text-xs text-[#94A3B8]">Default</span>}
+        </span>
+        <div className="space-y-2">
+          <p className="font-heading font-semibold text-[#092957]">Clinic logo</p>
+          <p className="text-xs text-[#718096]">PNG, JPG, WEBP or SVG under 500 KB — shown on every page and the TV display.</p>
+          <div className="flex gap-2">
+            <label className="inline-flex cursor-pointer items-center rounded-lg bg-[#123B78] px-3 py-1.5 text-sm text-white hover:bg-[#092957]">
+              Upload logo<input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" className="hidden" data-testid="logo-upload-input" onChange={(e) => pickLogo(e.target.files?.[0])} />
+            </label>
+            {form.logo_data && <Button type="button" size="sm" variant="outline" data-testid="logo-reset-button" onClick={() => save.mutate({ logo_data: "" })}>Use default</Button>}
+          </div>
+        </div>
+      </div>
+      <AdminPassword />
+    </div>
+    <FooterEditor form={form} saving={save.isPending} onSave={(b) => save.mutate(b)} />
+    <form className="grid gap-4 rounded-2xl border border-[#E2E8F0] bg-white p-6 sm:grid-cols-2" onSubmit={(e) => { e.preventDefault(); save.mutate(undefined); }} data-testid="settings-form">
+      {f("name", "Clinic name")}{f("tagline", "Tagline")}{f("phone", "Contact phone")}{f("address", "Address")}{f("opening_hours", "Opening hours & holidays")}{f("avg_consult_mins", "Default consultation (min)")}
+      {f("max_tokens_per_doctor", "Max tokens per doctor / day (0 = unlimited)")}{f("dashboard_refresh_secs", "Dashboard refresh (seconds)")}
+      {f("tv_ticker", "Waiting-room TV ticker message")}{f("tv_repeat", "TV announcement repeats (1–3)")}
+      <div className="flex flex-wrap gap-6 sm:col-span-2">
+        {([["booking_open", "Online booking open"], ["tv_announce_english", "TV repeats each call in English"]] as const).map(([k, label]) => (
+          <label key={k} className="flex items-center gap-2 text-sm text-[#092957]">
+            <input type="checkbox" data-testid={`settings-${k}`} checked={Boolean(form[k])} onChange={(e) => setForm({ ...form, [k]: e.target.checked })} className="h-4 w-4 accent-[#08AFA0]" />{label}
+          </label>
+        ))}
+      </div>
       <div className="space-y-1 sm:col-span-2">
         <Label>Supported languages ({form.supported_languages.length})</Label>
         <div className="flex flex-wrap gap-1.5">
@@ -263,6 +360,28 @@ function Settings() {
       </div>
       <p className="text-xs text-[#718096] sm:col-span-2">WhatsApp/SMS alerts: not configured (no provider credentials) — patients get in-app and browser notifications only. Nothing is ever reported as "sent" without provider confirmation.</p>
       <div className="sm:col-span-2"><Button type="submit" data-testid="save-settings-button" className="bg-[#123B78]">Save settings</Button></div>
+    </form>
+    </div>
+  );
+}
+
+function AdminPassword() {
+  const [oldPw, setOld] = useState("");
+  const [newPw, setNew] = useState("");
+  const change = useMutation({
+    mutationFn: () => apiPost("/auth/change-password", { old_password: oldPw, new_password: newPw }),
+    onSuccess: () => { toast.success("Admin password changed"); setOld(""); setNew(""); },
+    onError: (e) => toast.error(errMsg(e)),
+  });
+  return (
+    <form className="space-y-2 rounded-2xl border border-[#E2E8F0] bg-white p-5" data-testid="admin-password-form"
+      onSubmit={(e) => { e.preventDefault(); change.mutate(); }}>
+      <p className="font-heading font-semibold text-[#092957]">Admin password</p>
+      <div className="grid grid-cols-2 gap-2">
+        <Input type="password" placeholder="Current password" value={oldPw} onChange={(e) => setOld(e.target.value)} data-testid="admin-old-password" autoComplete="current-password" />
+        <Input type="password" placeholder="New password (min 8)" value={newPw} onChange={(e) => setNew(e.target.value)} data-testid="admin-new-password" autoComplete="new-password" />
+      </div>
+      <Button type="submit" size="sm" disabled={change.isPending || newPw.length < 8 || !oldPw} data-testid="admin-change-password-button" className="bg-[#123B78]">Change password</Button>
     </form>
   );
 }
@@ -315,11 +434,14 @@ function Console() {
       <div><h1 className="font-heading text-2xl font-bold text-[#092957]">Clinic command console</h1><p className="text-sm text-[#718096]">Full control over doctors, queues, settings and security.</p></div>
       <Tabs defaultValue="dashboard">
         <TabsList className="flex-wrap" data-testid="admin-tabs">
-          {["dashboard", "queues", "doctors", "voice", "settings", "security", "reports"].map((k) => (
-            <TabsTrigger key={k} value={k} data-testid={`admin-tab-${k}`} className="capitalize">{k === "voice" ? "Voice AI" : k}</TabsTrigger>
+          {["dashboard", "master", "queues", "doctors", "voice", "voicelab", "translations", "settings", "security", "reports"].map((k) => (
+            <TabsTrigger key={k} value={k} data-testid={`admin-tab-${k}`} className="capitalize">{({ voice: "Voice AI", voicelab: "Voice lab", master: "Master controls" } as Record<string, string>)[k] ?? k}</TabsTrigger>
           ))}
         </TabsList>
         <TabsContent value="dashboard" className="mt-5"><Dashboard /></TabsContent>
+        <TabsContent value="master" className="mt-5"><MasterControls /></TabsContent>
+        <TabsContent value="voicelab" className="mt-5"><VoiceLab /></TabsContent>
+        <TabsContent value="translations" className="mt-5"><TranslationReview /></TabsContent>
         <TabsContent value="queues" className="mt-5"><Queues doctors={doctors} /></TabsContent>
         <TabsContent value="doctors" className="mt-5"><Doctors doctors={doctors} /></TabsContent>
         <TabsContent value="voice" className="mt-5"><VoiceAI /></TabsContent>
@@ -333,4 +455,39 @@ function Console() {
 
 export default function AdminConsole() {
   return <StaffShell role="admin">{() => <Console />}</StaffShell>;
+}
+
+
+function FooterEditor({ form, saving, onSave }: { form: ClinicSettings; saving: boolean; onSave: (b: Partial<ClinicSettings>) => void }) {
+  const [text, setText] = useState(form.footer_text);
+  const [show, setShow] = useState(form.show_footer);
+  const [links, setLinks] = useState<FooterLink[]>(form.footer_links);
+  const setLink = (i: number, k: keyof FooterLink, v: string) => setLinks(links.map((l, j) => (j === i ? { ...l, [k]: v } : l)));
+  return (
+    <div className="space-y-3 rounded-2xl border border-[#E2E8F0] bg-white p-5" data-testid="footer-settings">
+      <div className="flex items-center justify-between">
+        <p className="font-heading font-semibold text-[#092957]">Website footer</p>
+        <label className="flex items-center gap-2 text-sm text-[#092957]">
+          <input type="checkbox" checked={show} onChange={(e) => setShow(e.target.checked)} className="h-4 w-4 accent-[#08AFA0]" data-testid="footer-show-toggle" /> Show footer
+        </label>
+      </div>
+      <div className="space-y-1">
+        <Label htmlFor="footer-text">Footer text</Label>
+        <Input id="footer-text" value={text} maxLength={300} onChange={(e) => setText(e.target.value)} data-testid="footer-text-input" placeholder="e.g. Shree Clinic · Open 9–1, 5–9 · Emergency: 108" />
+      </div>
+      <div className="space-y-2">
+        <Label>Footer links (https://, tel:, mailto: or /page)</Label>
+        {links.map((l, i) => (
+          <div key={i} className="flex gap-2" data-testid={`footer-link-row-${i}`}>
+            <Input className="w-40" value={l.label} placeholder="Label" onChange={(e) => setLink(i, "label", e.target.value)} data-testid={`footer-link-label-${i}`} />
+            <Input value={l.url} placeholder="https://… or tel:+91…" onChange={(e) => setLink(i, "url", e.target.value)} data-testid={`footer-link-url-${i}`} />
+            <Button type="button" size="icon-sm" variant="ghost" aria-label="Remove link" data-testid={`footer-link-remove-${i}`} onClick={() => setLinks(links.filter((_, j) => j !== i))}><Trash2 className="h-4 w-4" /></Button>
+          </div>
+        ))}
+        {links.length < 8 && <Button type="button" size="sm" variant="outline" data-testid="footer-add-link-button" onClick={() => setLinks([...links, { label: "", url: "" }])}><Plus className="me-1 h-4 w-4" />Add link</Button>}
+      </div>
+      <Button type="button" size="sm" disabled={saving} className="bg-[#123B78]" data-testid="footer-save-button"
+        onClick={() => onSave({ footer_text: text, show_footer: show, footer_links: links.filter((l) => l.label.trim() && l.url.trim()) })}>Save footer</Button>
+    </div>
+  );
 }

@@ -2,11 +2,27 @@
 // The bars animate (CSS-free, motion-driven) and the glow ring pulses; reduced-motion safe.
 
 import { motion, useReducedMotion } from "motion/react";
+import { useQuery } from "@tanstack/react-query";
+import { apiGet } from "@/lib/api";
+import type { Branding } from "@/lib/types";
+
+/** Admin-uploaded logo (Settings → Logo); falls back to the BoloToken mark. */
+export function useBranding() {
+  return useQuery({ queryKey: ["branding"], queryFn: () => apiGet<Branding>("/display/branding"), staleTime: 60_000 });
+}
 import { cn } from "@/lib/utils";
 
 export function LogoMark({ size = 48, animated = true }: { size?: number; animated?: boolean }) {
   const reduce = useReducedMotion();
   const animate = animated && !reduce;
+  const { data: brand } = useBranding();
+  if (brand?.logo_data) {
+    return (
+      <span className="relative inline-flex overflow-hidden rounded-[28%] bg-white" style={{ width: size, height: size }}>
+        <img src={brand.logo_data} alt={`${brand.name} logo`} className="h-full w-full object-contain" data-testid="custom-logo" />
+      </span>
+    );
+  }
   const bars = [
     { x: 13.5, delay: 0 },
     { x: 19, delay: 0.18 },
@@ -47,9 +63,12 @@ export function LogoMark({ size = 48, animated = true }: { size?: number; animat
             key={i}
             x={b.x}
             width="3.6"
+            height="11"
+            y="12.5"
             rx="1.8"
             fill="#08AFA0"
-            animate={animate ? { height: [7, 15, 7], y: [14.5, 10.5, 14.5] } : { height: 11, y: 12.5 }}
+            style={{ transformBox: "fill-box", transformOrigin: "center" }}
+            animate={animate ? { scaleY: [0.65, 1.35, 0.65] } : { scaleY: 1 }}
             transition={animate ? { duration: 1.1, repeat: Infinity, delay: b.delay, ease: "easeInOut" } : { duration: 0 }}
           />
         ))}

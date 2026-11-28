@@ -100,12 +100,16 @@ async def seed_day_appointments(doctor: dict, days_ago: int, patients: list[dict
     return seq
 
 
+from lib.auth import ADMIN_USERNAME, ADMIN_DEFAULT_PASSWORD, migrate_admin  # noqa: E402
+
+
 async def main() -> None:
     await ensure_indexes()
 
-    await upsert("users", {"username": "123456"}, {
-        "id": str(uuid.uuid4()), "role": "admin", "username": "123456",
-        "name": "Clinic Administrator", "password_hash": hash_password("123456"),
+    await migrate_admin()
+    await upsert("users", {"username": ADMIN_USERNAME}, {
+        "id": str(uuid.uuid4()), "role": "admin", "username": ADMIN_USERNAME,
+        "name": "Clinic Administrator", "password_hash": hash_password(ADMIN_DEFAULT_PASSWORD),
         "active": True, "created_at": now_utc(),
     })
 
@@ -201,7 +205,7 @@ async def main() -> None:
                                              {"$max": {"seq": int(top["token_no"])}}, upsert=True)
 
     print("Seed complete:")
-    print("  admin   -> username 123456, password 123456 (empty password also accepted)")
+    print(f"  admin   -> username {ADMIN_USERNAME} (see memory/test_credentials.md)")
     for spec in DOCTORS:
         print(f"  doctor  -> {spec['username']} / {spec['password']}  ({spec['name']})")
 

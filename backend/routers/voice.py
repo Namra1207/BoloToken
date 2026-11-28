@@ -1,152 +1,203 @@
-"""Voice AI services: server ASR fallback (ElevenLabs Scribe), TTS (multilingual v2), doctor-name
-fuzzy/phonetic matching against the live directory, and voice-session telemetry (real data only)."""
+"""Voice AI API: modular STT/TTS through SpeechEngineManager, doctor-name matching against the
+live directory, telemetry (real data only) and the admin speech-testing lab (WER/CER)."""
 
-import io
-import os
 import re
 import time
 import unicodedata
 import uuid
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, HTTPException, Request, UploadFile
 from fastapi.responses import Response
 
+from lib.auth import require_admin
 from lib.db import db
-from models.models import MatchIn, VoiceSessionIn
+from lib.speech import (MODEL_CATALOG, cer, manager, monitor, reset_eleven_flag, stt_hint, wer,
+                        _ELEVEN_BAD)
+from models.models import MatchIn, TtsIn, VoiceSessionIn, VoiceTestIn, VoiceTestOut
 
 router = APIRouter(prefix="/voice", tags=["voice"])
 
 MAX_AUDIO_BYTES = 15 * 1024 * 1024
-# Languages ElevenLabs multilingual_v2 genuinely supports out of BoloToken's 25 —
-# anything else returns tts_not_supported so the frontend falls back to browser voices honestly.
-ELEVEN_TTS_LANGS = {"en", "hi", "ta", "ur"}
-DEFAULT_VOICE_ID = "21m00Tcm4Tlm"
-
-try:  # optional dependency — the app is fully functional without it (browser + typing fallback)
-    from elevenlabs.client import AsyncElevenLabs
-    from elevenlabs.types import VoiceSettings
-    _HAVE_ELEVEN = True
-except Exception:  # pragma: no cover
-    _HAVE_ELEVEN = False
+_hits: dict[str, list[float]] = {}
 
 
-def _client():
-    key = os.environ.get("ELEVENLABS_API_KEY", "")
-    if not key or not _HAVE_ELEVEN:
-        return None
-    return AsyncElevenLabs(api_key=key)
+def _throttle(request: Request, bucket: str, limit: int) -> None:
+    """Public voice endpoints call paid engines — cap each client to `limit` calls per minute."""
+    ip = request.headers.get("x-forwarded-for", "").split(",")[0].strip() or (
+        request.client.host if request.client else "?")
+    now = time.monotonic()
+    key = f"{bucket}:{ip}"
+    window = [t for t in _hits.get(key, []) if now - t < 60]
+    if len(window) >= limit:
+        raise HTTPException(status_code=429, detail="too many voice requests — please wait a minute")
+    window.append(now)
+    _hits[key] = window
+    if len(_hits) > 5000:  # bound memory
+        _hits.clear()
+MIN_AUDIO_BYTES = 1200
 
 
 @router.get("/status")
 async def status():
-    client = _client()
+    tts = manager.tts_languages()
+    default = manager.default_stt()
     return {
-        "server_asr": bool(client),           # ElevenLabs Scribe fallback
-        "server_tts": bool(client),
-        "server_tts_languages": sorted(ELEVEN_TTS_LANGS),
-        "browser_asr": "frontend-detected",   # browser engine availability is probed client-side
+        "server_asr": default is not None,
+        "default_stt": default,
+        "stt_engines": manager.stt_status(),
+        "server_tts": bool(tts["premium"] or tts["basic"]),
+        "server_tts_languages": tts["premium"],      # native-sounding voices
+        "basic_tts_languages": tts["basic"],          # intelligible, English-accented
+        "elevenlabs_problem": _ELEVEN_BAD["reason"],
         "privacy": "audio is transcribed in memory and never stored",
     }
 
 
-async def _log(kind: str, language: str, engine: str, success: bool,
-               failure_reason: str = "", duration_ms: int = 0, intent: str = "",
-               booking_completed: bool = False) -> None:
-    await db.voice_sessions.insert_one({
-        "id": str(uuid.uuid4()), "ts": datetime.now(timezone.utc), "kind": kind,
-        "language": language or "unknown", "engine": engine, "success": success,
-        "failure_reason": failure_reason[:200], "duration_ms": duration_ms,
-        "intent": intent[:60], "booking_completed": booking_completed,
-    })
+@router.get("/catalog")
+async def catalog():
+    installed = {e["id"]: e["available"] for e in manager.stt_status()}
+    installed.update({"elevenlabs_tts": manager.tts["premium"].available(),
+                      "edge_tts": manager.tts["natural"].available(),
+                      "openai_tts": manager.tts["basic"].available(), "browser_tts": True,
+                      "web_speech": True})
+    return [{**m, "installed": bool(installed.get(m["id"], False)),
+             "status": m.get("status", "Integrated")} for m in MODEL_CATALOG]
+
+
+async def _doctor_prompt() -> str:
+    docs = await db.doctors.find({"active": True}, {"name": 1, "specialization": 1}).to_list(50)
+    names = ", ".join(d["name"] for d in docs)
+    return f"Clinic booking. Doctors: {names}. Token, appointment, phone number."
 
 
 @router.post("/transcribe")
-async def transcribe(file: UploadFile, language: str = "en"):
-    """Server-side ASR fallback. Browser speech recognition is engine #1; this is engine #2."""
-    client = _client()
-    if not client:
-        await _log("asr", language, "none", False, "no server ASR engine configured")
-        raise HTTPException(status_code=503, detail="no server speech engine configured — use the browser engine or type")
-
-    started = time.monotonic()
-    audio = await file.read()
+async def transcribe(request: Request, file: UploadFile, language: str = "en", engine: str = "auto"):
+    """Server STT with automatic fallback across engines. Returns 422 when nothing was heard."""
+    _throttle(request, "stt", 40)
+    if int(request.headers.get("content-length", "0") or 0) > MAX_AUDIO_BYTES + 4096:
+        raise HTTPException(status_code=413, detail="audio too large")
+    audio = await file.read(MAX_AUDIO_BYTES + 1)
     if len(audio) > MAX_AUDIO_BYTES:
         raise HTTPException(status_code=413, detail="audio too large")
-    if len(audio) < 512:
-        await _log("asr", language, "elevenlabs_scribe", False, "empty recording")
-        raise HTTPException(status_code=400, detail="recording was empty — try again")
-
+    if len(audio) < MIN_AUDIO_BYTES:
+        raise HTTPException(status_code=422, detail="recording was empty — try again")
     try:
-        kwargs: dict = {"file": io.BytesIO(audio), "model_id": "scribe_v1"}
-        hints = {"en": "en", "hi": "hi", "gu": "gu", "bn": "bn", "ta": "ta", "te": "te",
-                 "mr": "mr", "kn": "kn", "ml": "ml", "pa": "pa", "ur": "ur", "or": "or",
-                 "as": "as", "sd": "sd", "ne": "ne"}
-        if language in hints:  # hint when we know it; Scribe auto-detects otherwise
-            kwargs["language_code"] = hints[language]
-        result = await client.speech_to_text.convert(**kwargs)
-        text = (getattr(result, "text", "") or "").strip()
-        if not text:
-            raise ValueError("empty transcript")
-        await _log("asr", language, "elevenlabs_scribe", True,
-                   duration_ms=int((time.monotonic() - started) * 1000))
-        return {"text": text, "engine": "elevenlabs_scribe",
-                "detected_language": getattr(result, "language_code", None) or language}
-    except HTTPException:
-        raise
-    except Exception as exc:
-        await _log("asr", language, "elevenlabs_scribe", False, str(exc)[:200],
-                   duration_ms=int((time.monotonic() - started) * 1000))
-        raise HTTPException(status_code=502, detail="speech service failed — please type your answer")
+        out = await manager.transcribe(audio, file.filename or "speech.webm", language, engine,
+                                       await _doctor_prompt())
+    except LookupError:
+        raise HTTPException(status_code=503, detail="no server speech engine configured — use the browser engine or type")
+    hint, _ = stt_hint(language)
+    out["language_hint"] = hint
+    return out
 
 
 @router.post("/tts")
-async def tts(body: dict):
-    text = (body.get("text") or "").strip()
-    lang = body.get("language", "en")
+async def tts(body: TtsIn, request: Request):
+    _throttle(request, "tts", 60)
+    text = body.text.strip()
     if not text:
         raise HTTPException(status_code=422, detail="text is required")
-    client = _client()
-    if not client:
-        raise HTTPException(status_code=503, detail="no server TTS engine configured")
-    if lang not in ELEVEN_TTS_LANGS:
-        await _log("tts", lang, "elevenlabs_tts", False, "tts_not_supported")
-        raise HTTPException(status_code=422, detail="tts_not_supported")  # honest fallback signal
     try:
-        audio_stream = client.text_to_speech.convert(
-            text=text[:600], voice_id=DEFAULT_VOICE_ID, model_id="eleven_multilingual_v2",
-            voice_settings=VoiceSettings(stability=0.55, similarity_boost=0.75,
-                                         style=0.0, use_speaker_boost=True))
-        audio = b""
-        async for chunk in audio_stream:
-            audio += chunk
-        await _log("tts", lang, "elevenlabs_tts", True)
-        return Response(content=audio, media_type="audio/mpeg")
-    except Exception as exc:
-        await _log("tts", lang, "elevenlabs_tts", False, str(exc)[:200])
-        raise HTTPException(status_code=502, detail="tts service failed")
+        audio, engine = await manager.synth(text[:600], body.language, body.tier)
+    except LookupError:
+        raise HTTPException(status_code=422, detail="tts_not_supported")  # honest fallback signal
+    return Response(content=audio, media_type="audio/mpeg", headers={"X-TTS-Engine": engine})
 
 
 @router.post("/session")
 async def log_session(body: VoiceSessionIn):
     """Frontend conversation telemetry — powers the admin Voice AI dashboard with real numbers."""
-    await _log(body.kind, body.language, body.engine, body.success, body.failure_reason,
-               body.duration_ms, body.intent, body.booking_completed)
+    await monitor(body.kind, body.language, body.engine, body.success, body.failure_reason,
+                  body.duration_ms, body.intent, body.booking_completed)
     return {"ok": True}
+
+
+@router.post("/recheck")
+async def recheck(_: dict = Depends(require_admin)):
+    """Clear a cached provider rejection after the admin saved a new key."""
+    reset_eleven_flag()
+    return await status()
+
+
+# ---------------- speech testing lab (admin) ----------------
+
+@router.post("/tests", response_model=VoiceTestOut, status_code=201)
+async def add_test(body: VoiceTestIn, user: dict = Depends(require_admin)):
+    if not body.reference.strip():
+        raise HTTPException(status_code=422, detail="reference sentence is required")
+    doc = {
+        "id": str(uuid.uuid4()), "ts": datetime.now(timezone.utc), "language": body.language,
+        "engine": body.engine, "category": body.category, "environment": body.environment,
+        "speaker": body.speaker, "reference": body.reference.strip()[:500],
+        "hypothesis": body.hypothesis.strip()[:500], "latency_ms": body.latency_ms,
+        "wer": wer(body.reference, body.hypothesis), "cer": cer(body.reference, body.hypothesis),
+        "detected_ok": body.detected_ok, "naturalness": body.naturalness, "tester": user["username"],
+    }
+    await db.voice_tests.insert_one(doc)
+    return VoiceTestOut(**{k: v for k, v in doc.items() if k in VoiceTestOut.model_fields})
+
+
+@router.get("/tests", response_model=list[VoiceTestOut])
+async def list_tests(_: dict = Depends(require_admin)):
+    docs = await db.voice_tests.find({}).sort("ts", -1).to_list(300)
+    return [VoiceTestOut(**{k: v for k, v in d.items() if k in VoiceTestOut.model_fields}) for d in docs]
+
+
+@router.delete("/tests/{test_id}")
+async def delete_test(test_id: str, _: dict = Depends(require_admin)):
+    await db.voice_tests.delete_one({"id": test_id})
+    return {"ok": True}
+
+
+WER_PASS = 0.25
+MIN_SAMPLES = 10
+
+
+@router.get("/tests/summary")
+async def tests_summary(_: dict = Depends(require_admin)):
+    """Per language+engine averages. A language 'passes' only with ≥10 samples and WER ≤ 25%."""
+    groups: dict[tuple, list[dict]] = {}
+    async for d in db.voice_tests.find({}):
+        groups.setdefault((d["language"], d["engine"]), []).append(d)
+    out = []
+    for (lang, eng), rows in sorted(groups.items()):
+        n = len(rows)
+        avg = lambda k: round(sum(r[k] for r in rows) / n, 3)  # noqa: E731
+        det = [r["detected_ok"] for r in rows if r.get("detected_ok") is not None]
+        nat = [r["naturalness"] for r in rows if r.get("naturalness")]
+        out.append({"language": lang, "engine": eng, "samples": n, "avg_wer": avg("wer"),
+                    "avg_cer": avg("cer"), "avg_latency_ms": int(avg("latency_ms")),
+                    "detection_accuracy": round(sum(det) / len(det), 2) if det else None,
+                    "avg_naturalness": round(sum(nat) / len(nat), 1) if nat else None,
+                    "passes": n >= MIN_SAMPLES and avg("wer") <= WER_PASS})
+    return {"threshold_wer": WER_PASS, "min_samples": MIN_SAMPLES, "rows": out}
 
 
 # ---------------- doctor-name matching ----------------
 
-# Honorifics and filler words stripped before matching, across scripts.
 _TITLES = {"dr", "dr.", "doctor", "डॉक्टर", "डॉ", "ડોક્ટર", "ડૉક્ટર", "ডাক্তার", "ডাক্তর",
-           "டாக்டர்", "டாக்டர்.", "డాక్టర్", "डॉक्टर", "ਡਾਕਟਰ", "ವೈದ್ಯ", "ഡോക്ടർ", "ଡାକ୍ଟର",
-           "حکیم", "ڊاڪٽر", "डा."}
-_SUFFIX = {"sir", "ma'am", "madam", "mam", "ji", "जी", "જી", "સાહેબ", "साहेब", "அய்யா", "ساھيب"}
+           "டாக்டர்", "டாக்டர்.", "డాక్టర్", "ਡਾਕਟਰ", "ವೈದ್ಯ", "ഡോക്ടർ", "ଡାକ୍ଟର",
+           "حکیم", "ڊاڪٽर", "डा.", "ڈاکٹر", "डाकटर", "डॉकटर", "डा", "डाकटर", "वैदय"}
+_SUFFIX = {"sir", "ma'am", "madam", "mam", "ji", "जी", "જી", "સાહેબ", "साहेब", "அய்யா", "ساھيب",
+           "अवरननु", "अवर", "अवरु", "पासे", "ने", "को", "के", "पास"}
+
+
+def _to_deva(text: str) -> str:
+    """Brahmic scripts share one Unicode layout, so Kannada/Gujarati/Bengali/Tamil… letters map
+    onto Devanagari by offset — lets "ಮೆಹ್ತಾ" or "મહેતા" match the stored "मेहता"."""
+    out = []
+    for ch in text:
+        cp = ord(ch)
+        out.append(chr(0x0900 + (cp & 0x7F)) if 0x0980 <= cp <= 0x0D7F else ch)
+    return "".join(out).replace("\u094d", "")  # drop virama: "मेह्ता" ≈ "मेहता"
 
 
 def _normalize(text: str) -> str:
-    text = unicodedata.normalize("NFKC", text or "").lower()
-    text = re.sub(r"[^\w\s]", " ", text, flags=re.UNICODE)
+    text = _to_deva(unicodedata.normalize("NFKC", text or "").lower())
+    # keep letters, digits AND combining vowel signs (matras) — a plain \w regex splits "मेहता"
+    text = "".join(ch if (ch.isalnum() or ch.isspace() or unicodedata.category(ch)[0] == "M") else " "
+                   for ch in text)
     tokens = [t for t in text.split() if t and t not in _TITLES and t not in _SUFFIX]
     return " ".join(tokens)
 
@@ -156,11 +207,14 @@ def _similarity(a: str, b: str) -> float:
     if not a or not b:
         return 0.0
     direct = SequenceMatcher(None, a, b).ratio()
-    if a in b or b in a:
+    if min(len(a), len(b)) >= 3 and (a in b or b in a):
         direct = max(direct, 0.92)
     toks_a, toks_b = set(a.split()), set(b.split())
     overlap = len(toks_a & toks_b) / max(len(toks_a | toks_b), 1) if toks_a or toks_b else 0
-    return max(direct, overlap)
+    # best single-token similarity — "mehta ke paas jana hai" still finds "mehta"
+    tok = max((SequenceMatcher(None, x, y).ratio() for x in toks_a for y in toks_b
+               if len(x) > 2 and len(y) > 2), default=0)
+    return max(direct, overlap, tok * 0.95)
 
 
 @router.post("/match-doctor")
@@ -173,19 +227,17 @@ async def match_doctor(body: MatchIn):
     scored = []
     for doc in docs:
         candidates = [_normalize(doc["name"])] + [_normalize(v) for v in doc.get("name_variants", [])]
-        words = _normalize(doc["name"]).split()
-        for w in words:  # surname-only utterances ("Mehta ke paas")
-            candidates.append(w)
+        candidates += _normalize(doc["name"]).split()
         best = max((_similarity(query, c) for c in candidates), default=0.0)
         scored.append((best, doc))
 
     scored.sort(key=lambda x: -x[0])
     matches = [{"id": d["id"], "name": d["name"], "specialization": d.get("specialization", ""),
-                "score": round(score, 2)} for score, d in scored if score >= 0.45][:3]
+                "score": round(score, 2)} for score, d in scored if score >= 0.6][:3]
 
-    ambiguous = len(matches) >= 2 and (matches[1]["score"] - matches[0]["score"]) <= 0.05
-    success = bool(matches) and not (ambiguous and len(matches) > 1)
-    await _log("doctor_match", "multi", "directory_fuzzy", success,
-               "" if success else ("ambiguous" if ambiguous else "no_match"),
-               duration_ms=int((time.monotonic() - started) * 1000))
+    ambiguous = len(matches) >= 2 and (matches[0]["score"] - matches[1]["score"]) <= 0.05
+    success = bool(matches) and not ambiguous
+    await monitor("doctor_match", "multi", "directory_fuzzy", success,
+                  "" if success else ("ambiguous" if ambiguous else "no_match"),
+                  duration_ms=int((time.monotonic() - started) * 1000))
     return {"matches": matches, "ambiguous": ambiguous, "normalized": query}

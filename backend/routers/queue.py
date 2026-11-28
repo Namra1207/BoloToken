@@ -120,7 +120,8 @@ def _transition(target_status: str, allowed_from: list[str], extra_set: dict | N
         appt = await _scoped_appt(user, appt_id)
         doc = await db.appointments.find_one_and_update(
             {"id": appt_id, "status": {"$in": allowed_from}},
-            {"$set": {"status": target_status, **(extra_set or {})}},
+            {"$set": {"status": target_status,
+                      **{k: (v() if callable(v) else v) for k, v in (extra_set or {}).items()}}},
             return_document=ReturnDocument.AFTER)
         if not doc:
             raise HTTPException(status_code=409,
@@ -131,9 +132,9 @@ def _transition(target_status: str, allowed_from: list[str], extra_set: dict | N
 
 
 router.post("/appointments/{appt_id}/start")(
-    _transition("in_consultation", ["called"], {"started_at": datetime.now(timezone.utc)}))
+    _transition("in_consultation", ["called"], {"started_at": lambda: datetime.now(timezone.utc)}))
 router.post("/appointments/{appt_id}/complete")(
-    _transition("completed", ["in_consultation"], {"completed_at": datetime.now(timezone.utc)}))
+    _transition("completed", ["in_consultation"], {"completed_at": lambda: datetime.now(timezone.utc)}))
 router.post("/appointments/{appt_id}/no-show")(
     _transition("no_show", ["waiting", "called"]))
 router.post("/appointments/{appt_id}/skip")(

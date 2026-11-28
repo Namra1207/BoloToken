@@ -14,6 +14,8 @@ export type Step =
   | "confirm_phone"
   | "review"
   | "done"
+  | "family_offer"
+  | "finished"
   | "cancelled";
 
 export interface Suggestion {
@@ -34,6 +36,7 @@ export interface ConversationData {
   doctorName?: string;
   patientName?: string;
   phone?: string;
+  family?: boolean; // booking another member on an already-confirmed phone number
 }
 
 const MAX_ATTEMPTS = 3;
@@ -74,7 +77,8 @@ export class Conversation {
     // that merely contains the word ("Priya Cancel"), and never during name entry.
     const target = detectChangeTarget(raw);
     const shortCommand = raw.split(/\s+/).length <= 3;
-    if (target === "cancel" && shortCommand && this.step !== "done" && this.step !== "name") {
+    const busy = ["done", "name", "family_offer", "finished"].includes(this.step);
+    if (target === "cancel" && shortCommand && !busy) {
       this.step = "cancelled";
       return { reply: "cancelledOk" };
     }
@@ -92,6 +96,8 @@ export class Conversation {
         return this.handleConfirmPhone(raw);
       case "review":
         return this.handleReview(raw);
+      case "family_offer":
+        return this.handleFamilyOffer(raw);
       default:
         return { reply: "assistantWelcomeSub" };
     }
@@ -148,6 +154,10 @@ export class Conversation {
       return Promise.resolve({ reply: "askName" });
     }
     this.data.patientName = name;
+    if (this.data.family && this.data.phone) { // phone already confirmed for this family
+      this.step = "review";
+      return Promise.resolve({ reply: "reviewTitle" });
+    }
     this.step = "phone";
     return Promise.resolve({ reply: "askPhone" });
   }
@@ -219,6 +229,29 @@ export class Conversation {
       return { reply: "reviewTitle" };
     }
     return { reply: "confirmBooking" };
+  }
+
+  /** After a token is booked: offer to book another family member on the same phone. */
+  offerFamily(): Effect {
+    this.step = "family_offer";
+    return { reply: "familyOffer", suggestions: [{ label: "__yes__", kind: "yes" }, { label: "__no__", kind: "no" }] };
+  }
+
+  startFamily(): Effect {
+    this.data = { phone: this.data.phone, family: true };
+    this.attempts = 0;
+    this.step = "doctor";
+    return { reply: "familyWhichDoctor", showDoctorList: true };
+  }
+
+  private handleFamilyOffer(raw: string): Promise<Effect> {
+    const answer = this.yn(raw);
+    if (answer === "yes") return Promise.resolve(this.startFamily());
+    if (answer === "no") {
+      this.step = "finished";
+      return Promise.resolve({ reply: "familyDone" });
+    }
+    return Promise.resolve(this.offerFamily());
   }
 
   /** Restart keeping nothing. */

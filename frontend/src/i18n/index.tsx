@@ -3,7 +3,10 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { LANGUAGES, findLanguage, RECENT_KEY, type Language } from "./languages";
+import { useQuery } from "@tanstack/react-query";
+import { apiGet } from "@/lib/api";
 import { translations } from "./translations";
+import { extraTranslations } from "./extra";
 
 const LANG_KEY = "bolotoken.language";
 
@@ -48,16 +51,24 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
     setCode("");
   }, []);
 
+  // native-speaker corrections saved by the admin win over bundled phrases
+  const { data: overrides } = useQuery({
+    queryKey: ["i18n-overrides"],
+    queryFn: () => apiGet<Record<string, Record<string, string>>>("/i18n/overrides"),
+    staleTime: 60_000,
+  });
+
   const t = useCallback(
     (key: string, params?: Record<string, string | number>) => {
-      let s = (translations[lang.code] && translations[lang.code][key])
-        ?? translations.en[key] ?? key;
+      let s = overrides?.[lang.code]?.[key]
+        ?? translations[lang.code]?.[key] ?? extraTranslations[lang.code]?.[key]
+        ?? overrides?.en?.[key] ?? translations.en[key] ?? extraTranslations.en[key] ?? key;
       if (params) {
         for (const [k, v] of Object.entries(params)) s = s.replace(new RegExp(`\\{${k}\\}`, "g"), String(v));
       }
       return s;
     },
-    [lang],
+    [lang, overrides],
   );
 
   useEffect(() => {

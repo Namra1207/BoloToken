@@ -28,6 +28,7 @@ class UserOut(BaseModel):
     name: str
     role: str
     doctor_id: Optional[str] = None
+    must_change_password: bool = False
 
 
 # ---------- doctors ----------
@@ -190,6 +191,16 @@ class ClinicSettings(BaseModel):
     avg_consult_mins: int = 12
     supported_languages: List[str] = Field(default_factory=lambda: ["en", "hi", "gu"])
     whatsapp_enabled: bool = False  # real provider not configured — never faked
+    booking_open: bool = True
+    max_tokens_per_doctor: int = 0          # 0 = unlimited
+    dashboard_refresh_secs: int = 8
+    tv_ticker: str = "Please keep your token ready. Masks are recommended in the waiting area."
+    tv_announce_english: bool = True        # repeat each call in English after the patient's language
+    tv_repeat: int = 1
+    logo_data: str = ""                     # admin-uploaded logo as a data: URL ("" = BoloToken mark)
+    show_footer: bool = True
+    footer_text: str = "BoloToken Clinic · The Queue That Speaks Your Language"
+    footer_links: List["FooterLink"] = Field(default_factory=list)
 
 
 class ClinicSettingsUpdate(BaseModel):
@@ -200,6 +211,16 @@ class ClinicSettingsUpdate(BaseModel):
     opening_hours: Optional[str] = None
     avg_consult_mins: Optional[int] = None
     supported_languages: Optional[List[str]] = None
+    booking_open: Optional[bool] = None
+    max_tokens_per_doctor: Optional[int] = None
+    dashboard_refresh_secs: Optional[int] = None
+    tv_ticker: Optional[str] = None
+    tv_announce_english: Optional[bool] = None
+    tv_repeat: Optional[int] = None
+    logo_data: Optional[str] = None
+    show_footer: Optional[bool] = None
+    footer_text: Optional[str] = None
+    footer_links: Optional[List["FooterLink"]] = None
 
 
 # ---------- voice / AI ----------
@@ -216,3 +237,114 @@ class VoiceSessionIn(BaseModel):
 
 class MatchIn(BaseModel):
     transcript: str
+
+
+class FooterLink(BaseModel):
+    label: str
+    url: str
+
+
+class Branding(BaseModel):
+    name: str
+    tagline: str
+    logo_data: str = ""
+    show_footer: bool = True
+    footer_text: str = ""
+    footer_links: List[FooterLink] = Field(default_factory=list)
+
+
+class TtsIn(BaseModel):
+    text: str
+    language: str = "en"
+    tier: str = "auto"  # auto | premium | basic
+
+
+class VoiceTestIn(BaseModel):
+    language: str
+    engine: str
+    reference: str
+    hypothesis: str = ""
+    latency_ms: int = 0
+    category: str = "short"        # short | long | doctor_name | numbers | code_mixed | token
+    environment: str = "quiet"     # quiet | noisy
+    speaker: str = ""              # e.g. "female, Surat accent"
+    detected_ok: Optional[bool] = None
+    naturalness: Optional[int] = Field(default=None, ge=1, le=5)
+
+
+class VoiceTestOut(BaseModel):
+    id: str
+    ts: datetime
+    language: str
+    engine: str
+    category: str
+    environment: str
+    speaker: str
+    reference: str
+    hypothesis: str
+    latency_ms: int
+    wer: float
+    cer: float
+    detected_ok: Optional[bool] = None
+    naturalness: Optional[int] = None
+
+
+# ---------- translation review ----------
+class TranslationIn(BaseModel):
+    language: str
+    key: str
+    value: str
+
+
+class TranslationOverride(BaseModel):
+    language: str
+    key: str
+    value: str
+    updated_by: str = ""
+    updated_at: Optional[datetime] = None
+
+
+# ---------- waiting-room display ----------
+class DisplayCall(BaseModel):
+    doctor_id: str
+    doctor_name: str
+    token_label: str
+    status: str
+    language: str = "en"
+    called_at: Optional[datetime] = None
+
+
+class DisplayDoctor(BaseModel):
+    doctor_id: str
+    doctor_name: str
+    specialization: str
+    paused: bool = False
+    now_serving: Optional[DisplayCall] = None
+    up_next: List[str] = Field(default_factory=list)
+    waiting: int = 0
+
+
+class DisplayOut(BaseModel):
+    clinic_name: str
+    ticker: str
+    announce_english: bool = True
+    repeat: int = 1
+    doctors: List[DisplayDoctor] = Field(default_factory=list)
+    updated_at: datetime
+
+
+# ---------- admin master controls ----------
+class AppointmentAdminUpdate(BaseModel):
+    patient_name: Optional[str] = None
+    status: Optional[str] = None
+    notes: Optional[str] = None
+
+
+class MasterResult(BaseModel):
+    ok: bool = True
+    action: str
+    affected: int = 0
+
+
+ClinicSettings.model_rebuild()
+ClinicSettingsUpdate.model_rebuild()

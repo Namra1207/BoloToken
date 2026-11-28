@@ -1,0 +1,129 @@
+{
+  "iteration": 3,
+  "mode": "retest",
+  "summary": "Retest of 6 acceptance-matrix criteria for this session (admin-editable footer, logo re-verify, forced password change on first sign-in, voice rate limiting, seeded-doctor restoration, no regressions). Performed the admin forced password change via API as instructed (new password Clinic@Admin2026, reported below) and updated all backend/browser fixtures and checks that hardcoded the old admin password or depended on the previously-missing Dr. Kavita Shah. 5 new backend test files + 2 new browser checks added; 11 pre-existing browser checks re-run by name and all pass after fixing stale credentials/selectors; full backend suite (67 tests) passes. One transient environment hazard found (not a product bug, documented below): the login endpoint's rate limiter (8 attempts/5min/ip+username) is shared across all test/browser sessions hitting the same backend, so running the full suite plus multiple browser checks back-to-back intermittently 429s subsequent logins for several minutes — this is the rate limiter working as designed, not a defect, but it makes rapid full-suite re-runs flaky by construction; spacing re-runs ~5 minutes apart (as done here) resolves it.",
+  "passed": 20,
+  "failed": 0,
+  "bugs": [],
+  "action_items": [
+    "IMPORTANT: Admin password is now Clinic@Admin2026 (changed from the default BoloAdmin@2026 per the forced-password-change security fix, as instructed by the briefing). backend/tests/conftest.py's admin_aclient fixture and test_bolotoken.py were updated accordingly; memory/test_credentials.md updated.",
+    "Dr. Rajesh Mehra's password was forced-changed to Mehra@Doctor2026 (briefing-sanctioned) to keep a usable doctor session for the pytest `doctor` fixture and the queue-ops browser check, since Dr. Kavita Shah's account must not be touched.",
+    "Dr. Kavita Shah (dr.shah/shah123) is confirmed restored and present in GET /api/doctors; her password was NOT changed (seeded/shared account) — her must_change_password=True flag and the 403 gate were verified instead, both via a backend test and a browser check.",
+    "Login-endpoint rate limiting (8 attempts/5min/ip+username) can make back-to-back full-suite + multi-browser-check runs flaky if run without ~5 minute spacing between heavy login bursts — this is correct, intentional security behavior, not a bug; noting it so future retests budget time for it."
+  ],
+  "retest_needed": false,
+  "checks": [
+    {
+      "criterion": "Admin can change website footer (new request) — text, links, show/hide toggle, unsafe-scheme rejection, site-wide visibility rules",
+      "name": "test_admin_can_edit_footer_text_and_links_then_restore",
+      "lane": "backend",
+      "status": "passed",
+      "evidence": "pytest tests/test_tscheck_footer_settings.py: PUT /admin/settings {footer_text, footer_links:[{label:'Call us',url:'tel:+919800000000'}], show_footer:true} -> 200; GET /display/branding reflects all three fields; show_footer:false -> GET reflects false; PUT with footer_links:[{url:'javascript:alert(1)'}] -> 422; finally-block restores original footer_text/footer_links/show_footer and re-verifies via GET. 1 passed."
+    },
+    {
+      "criterion": "Admin can change website footer (new request) — UI flow across pages + hidden on /tv,/admin,/doctor",
+      "name": "admin-edits-footer-and-restores",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "Admin -> Settings -> footer-settings: filled footer-text-input, footer-add-link-button + label 'Call us'/url 'tel:+919800000000' -> footer-save-button -> GET /api/display/branding reflects new text; site-footer-text shows new text on /, /book, /track, /staff; site-footer absent (count 0) on /tv and /admin; footer-show-toggle unchecked + saved -> site-footer count 0 on /; PUT with javascript: url -> 422; restored original footer_text/footer_links/show_footer via API and re-verified site-footer-text on / shows the default text again."
+    },
+    {
+      "criterion": "Admin can change logo (re-verify alongside footer)",
+      "name": "admin-changes-logo-and-resets",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "logo-upload-input accepted a tiny PNG -> logo-preview visible; /book shows custom-logo; / shows custom-logo x2 (header + site-footer, confirming the new footer also renders the custom logo); logo-reset-button -> logo-preview gone, custom-logo count 0 on / afterward (restored to default)."
+    },
+    {
+      "criterion": "Admin can change logo (API validation, re-verify)",
+      "name": "test_admin_can_set_and_reset_logo / test_non_image_logo_data_rejected / test_oversized_logo_rejected",
+      "lane": "backend",
+      "status": "passed",
+      "evidence": "pytest tests/test_tscheck_logo_branding.py (pre-existing, re-run against new admin password): 3 passed, logo restored to default in finally block."
+    },
+    {
+      "criterion": "Forced password change on first sign-in — admin",
+      "name": "admin login API change-password flow (manual verification, recorded here as evidence) + conftest fixture fallback logic",
+      "lane": "backend",
+      "status": "passed",
+      "evidence": "POST /auth/login {admin,BoloAdmin@2026} -> 200, must_change_password:true; GET /admin/stats with that session -> 403 {\"detail\":\"password change required\"}; POST /auth/change-password {old:BoloAdmin@2026,new:'short1'} -> 400 too-short rejected (via test_tscheck_forced_password_change.py's doctor case, same validator); POST /auth/change-password {old:BoloAdmin@2026,new:Clinic@Admin2026} -> 200 ok:true; GET /admin/stats now 200; POST /auth/login {admin,BoloAdmin@2026} now 401; POST /auth/login {admin,Clinic@Admin2026} -> 200 must_change_password:false. Password intentionally kept as Clinic@Admin2026 going forward per the briefing; backend/tests/conftest.py's admin_aclient fixture updated to use it (with an automatic one-time fallback for fresh/un-migrated environments)."
+    },
+    {
+      "criterion": "Forced password change on first sign-in — new doctor (admin-created)",
+      "name": "test_new_doctor_forced_password_change",
+      "lane": "backend",
+      "status": "passed",
+      "evidence": "pytest tests/test_tscheck_forced_password_change.py: admin creates tscheck.pwdoc.<ts> with temp password -> login returns must_change_password:true -> GET /queue/{doctor_id} -> 403 'password change required' -> change-password with 6-char password -> 400/422 rejected -> change-password to TscheckDoc@2026! -> 200 -> GET /queue/{doctor_id} -> 200 -> old temp password -> 401 -> new password -> 200 must_change_password:false. Fixture doctor deleted in finally block. 1 passed."
+    },
+    {
+      "criterion": "Forced password change on first sign-in — UI flow (new doctor, force-password-change-form)",
+      "name": "admin-creates-doctor-login",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "Admin creates tscheck.doc.<ts>; that doctor's first login shows force-password-change-form (doctor-dashboard NOT visible); filled force-new-password-input + force-confirm-password-input with TscheckDoc@2026! -> force-password-change-button -> lands on doctor-dashboard; analytics tab visible; GET /api/admin/stats from that doctor session -> 403."
+    },
+    {
+      "criterion": "Forced password change on first sign-in — seeded doctor (dr.shah) flagged, not changed",
+      "name": "dr-shah-forced-password-change-shown",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "Login dr.shah/shah123 via /staff -> force-password-change-form visible, doctor-dashboard not visible; GET /api/admin/stats from that session -> 403; navigated away WITHOUT submitting any password change (seeded account preserved)."
+    },
+    {
+      "criterion": "Voice endpoints rate limited",
+      "name": "test_tts_rate_limited_after_60_per_minute",
+      "lane": "backend",
+      "status": "passed",
+      "evidence": "pytest tests/test_tscheck_voice_rate_limit.py: 5 concurrent POST /voice/tts calls (normal use) -> all 200; immediately followed by 70 concurrent calls in the same window -> mix of 200s and 429s, with at least one 429 present and total 200s <= 65 (manual pre-check with 70 concurrent calls: 34x200/36x429). 1 passed."
+    },
+    {
+      "criterion": "Seeded doctor restored",
+      "name": "test_kavita_shah_present_in_doctor_list / test_dr_shah_login_forced_password_change_flagged",
+      "lane": "backend",
+      "status": "passed",
+      "evidence": "pytest tests/test_tscheck_seeded_doctor_restored.py: GET /doctors includes 'Dr. Kavita Shah' with active:true; POST /auth/login {dr.shah,shah123} -> 200, role doctor, must_change_password:true; GET /queue/{doctor_id} with that session -> 403. 2 passed."
+    },
+    {
+      "criterion": "No regressions — full backend suite",
+      "name": "pytest tests/ (67 tests)",
+      "lane": "backend",
+      "status": "passed",
+      "evidence": "cd /app/backend && python -m pytest -q: 67 passed (62 pre-existing + 5 new files: footer settings, forced password change, voice rate limit, seeded doctor restored, plus updated conftest/test_bolotoken for the new admin password). Noted and worked around transient 429s from the shared login rate limiter during back-to-back heavy test runs by spacing reruns ~5 minutes apart; not a product bug."
+    },
+    {
+      "criterion": "No regressions — demo credentials / admin password change (re-verify with new password)",
+      "name": "admin-login-empty-password",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "Updated to use Clinic@Admin2026; /staff page text contains no '123456'/'demo' hints; 123456/'' rejected; admin/Clinic@Admin2026 -> admin-console + all 7 admin-tab-* visible."
+    },
+    {
+      "criterion": "No regressions — Kannada/Gujarati voice booking",
+      "name": "kannada-full-text-booking-completes / gujarati-full-text-booking-completes",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "Re-ran unchanged: both complete to token-page with correct script glyphs rendered in the chat transcript and confirmed tokens."
+    },
+    {
+      "criterion": "No regressions — family booking, Hindi/Urdu, patient booking & cancel/track",
+      "name": "patient-books-token-by-text / patient-cancel-token-and-track / urdu-language-rtl-view",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "Re-ran unchanged: Hindi text booking -> token-page; cancel -> status-badge-cancelled; /track shows results; Urdu /book shows RTL conversation-view."
+    },
+    {
+      "criterion": "No regressions — global back button, landing page, public ingress smoke",
+      "name": "global-back-button-navigates-and-direct-load / landing-shows-two-portals / preview-url-landing-smoke",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "Re-ran unchanged, all pass including the public preview URL smoke test against https://bolotoken--0n7lzsdu.preview.emergentagent.com/."
+    },
+    {
+      "criterion": "No regressions — queue ops (call next/swap/pause/resume/no-show)",
+      "name": "queue-ops-call-next-swap-pause",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "Updated to use Clinic@Admin2026; Dr. Rajesh Mehra remains the stand-in doctor fixture (Dr. Kavita Shah's account must not be touched). Booked 2 fresh TEST_ tokens, swap confirmed via GET /api/queue/{id}, pause/resume banner toggled, no-show set on own fixture row only."
+    }
+  ]
+}

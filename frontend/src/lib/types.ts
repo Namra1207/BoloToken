@@ -18,6 +18,7 @@ export interface StaffUser {
   name: string;
   role: Role;
   doctor_id: string | null;
+  must_change_password: boolean;
 }
 
 export interface DoctorPublic {
@@ -141,6 +142,30 @@ export interface ClinicSettings {
   avg_consult_mins: number;
   supported_languages: string[];
   whatsapp_enabled: boolean;
+  booking_open: boolean;
+  max_tokens_per_doctor: number;
+  dashboard_refresh_secs: number;
+  tv_ticker: string;
+  tv_announce_english: boolean;
+  tv_repeat: number;
+  logo_data: string;
+  show_footer: boolean;
+  footer_text: string;
+  footer_links: FooterLink[];
+}
+
+export interface FooterLink {
+  label: string;
+  url: string;
+}
+
+export interface Branding {
+  name: string;
+  tagline: string;
+  logo_data: string;
+  show_footer: boolean;
+  footer_text: string;
+  footer_links: FooterLink[];
 }
 
 export interface HourlyPoint {
@@ -250,4 +275,115 @@ export interface DoctorMatchResult {
   matches: DoctorMatch[];
   ambiguous: boolean;
   normalized: string;
+}
+
+// ---------- voice lab (mirrors VoiceTestIn / VoiceTestOut) ----------
+export interface VoiceTestIn {
+  language: string;
+  engine: string;
+  reference: string;
+  hypothesis: string;
+  latency_ms: number;
+  category: string;
+  environment: string;
+  speaker: string;
+  detected_ok: boolean | null;
+  naturalness: number | null;
+}
+
+export interface VoiceTestOut extends Omit<VoiceTestIn, "detected_ok" | "naturalness"> {
+  id: string;
+  ts: string;
+  wer: number;
+  cer: number;
+  detected_ok: boolean | null;
+  naturalness: number | null;
+}
+
+export interface VoiceTestSummaryRow {
+  language: string;
+  engine: string;
+  samples: number;
+  avg_wer: number;
+  avg_cer: number;
+  avg_latency_ms: number;
+  detection_accuracy: number | null;
+  avg_naturalness: number | null;
+  passes: boolean;
+}
+
+export interface VoiceTestSummary {
+  threshold_wer: number;
+  min_samples: number;
+  rows: VoiceTestSummaryRow[];
+}
+
+export interface ModelCatalogEntry {
+  id: string;
+  kind: "stt" | "tts";
+  name: string;
+  license: string;
+  cost: string;
+  api_key: boolean;
+  offline: boolean;
+  gpu: string;
+  ram: string;
+  download: string;
+  languages: string;
+  status: string;
+  installed: boolean;
+}
+
+// ---------- translation review (mirrors TranslationIn / TranslationOverride) ----------
+export interface TranslationIn {
+  language: string;
+  key: string;
+  value: string;
+}
+
+export interface TranslationOverride extends TranslationIn {
+  updated_by: string;
+  updated_at: string | null;
+}
+
+// ---------- waiting-room display (mirrors DisplayCall / DisplayDoctor / DisplayOut) ----------
+export interface DisplayCall {
+  doctor_id: string;
+  doctor_name: string;
+  token_label: string;
+  status: string;
+  language: string;
+  called_at: string | null;
+}
+
+export interface DisplayDoctor {
+  doctor_id: string;
+  doctor_name: string;
+  specialization: string;
+  paused: boolean;
+  now_serving: DisplayCall | null;
+  up_next: string[];
+  waiting: number;
+}
+
+export interface DisplayOut {
+  clinic_name: string;
+  ticker: string;
+  announce_english: boolean;
+  repeat: number;
+  doctors: DisplayDoctor[];
+  updated_at: string;
+}
+
+// ---------- admin master controls (mirrors AppointmentAdminUpdate / MasterResult) ----------
+export interface AppointmentAdminUpdate {
+  patient_name?: string;
+  status?: string;
+  notes?: string;
+}
+
+export interface MasterResult {
+  ok: boolean;
+  action: string;
+  affected: number;
 }

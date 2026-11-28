@@ -1,16 +1,18 @@
-// Shared staff sign-in: admins (ID 123456, empty password allowed) land on the admin
+// Shared staff sign-in: admins land on the admin
 // console; doctors (admin-assigned username + password) land on their workspace.
 
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
-import { KeyRound, LogIn, ShieldCheck } from "lucide-react";
+import { LogIn, ShieldCheck } from "lucide-react";
 import { Logo } from "@/components/Logo";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useLang } from "@/i18n";
 import { loginStaff, useMe } from "@/lib/session";
+import { apiPost } from "@/lib/api";
+import { queryClient } from "@/lib/queryClient";
 import type { StaffUser } from "@/lib/types";
 
 export default function StaffLogin() {
@@ -20,15 +22,34 @@ export default function StaffLogin() {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
+  const [newPw, setNewPw] = useState("");
+  const [confirmPw, setConfirmPw] = useState("");
+  const mustChange = Boolean(me?.must_change_password);
 
   useEffect(() => {
-    if (me) navigate(me.role === "admin" ? "/admin" : "/doctor", { replace: true });
+    if (me && !me.must_change_password) navigate(me.role === "admin" ? "/admin" : "/doctor", { replace: true });
   }, [me, navigate]);
+
+  const changePw = async () => {
+    if (newPw.length < 8) { toast.error("New password must be at least 8 characters"); return; }
+    if (newPw !== confirmPw) { toast.error("Passwords do not match"); return; }
+    setBusy(true);
+    try {
+      await apiPost("/auth/change-password", { old_password: password, new_password: newPw });
+      toast.success("Password set — welcome!");
+      await queryClient.invalidateQueries({ queryKey: ["me"] });
+    } catch {
+      toast.error("Could not change password — sign in again and choose a different password");
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const submit = async () => {
     setBusy(true);
     try {
       const user: StaffUser = await loginStaff(username.trim(), password);
+      if (user.must_change_password) { toast.message("Please set your own password to continue"); return; }
       toast.success(`Welcome, ${user.name}`);
       navigate(user.role === "admin" ? "/admin" : "/doctor", { replace: true });
     } catch {
@@ -54,6 +75,29 @@ export default function StaffLogin() {
             </div>
           </div>
 
+          {mustChange ? (
+            <form className="mt-6 space-y-4" data-testid="force-password-change-form"
+              onSubmit={(e) => { e.preventDefault(); if (!busy) void changePw(); }}>
+              <p className="rounded-xl bg-[#FEF3C7] px-3 py-2 text-sm text-[#92400E]" data-testid="force-password-change-note">
+                For security, set your own password before continuing. The one you used was a starting password.
+              </p>
+              {!password && (
+                <div className="space-y-1.5">
+                  <Label htmlFor="old-pw">Current password</Label>
+                  <Input id="old-pw" type="password" value={password} onChange={(e) => setPassword(e.target.value)} data-testid="force-old-password-input" autoComplete="current-password" />
+                </div>
+              )}
+              <div className="space-y-1.5">
+                <Label htmlFor="new-pw">New password (min 8 characters)</Label>
+                <Input id="new-pw" type="password" value={newPw} onChange={(e) => setNewPw(e.target.value)} data-testid="force-new-password-input" autoComplete="new-password" />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="confirm-pw">Confirm new password</Label>
+                <Input id="confirm-pw" type="password" value={confirmPw} onChange={(e) => setConfirmPw(e.target.value)} data-testid="force-confirm-password-input" autoComplete="new-password" />
+              </div>
+              <Button type="submit" disabled={busy} data-testid="force-password-change-button" className="w-full bg-[#123B78] hover:bg-[#092957]">Set password &amp; continue</Button>
+            </form>
+          ) : (
           <form
             className="mt-6 space-y-4"
             data-testid="staff-login-form"
@@ -66,7 +110,7 @@ export default function StaffLogin() {
                 data-testid="staff-username-input"
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
-                placeholder="123456"
+                placeholder="Username"
                 autoComplete="username"
                 required
               />
@@ -82,9 +126,6 @@ export default function StaffLogin() {
                 placeholder="••••••"
                 autoComplete="current-password"
               />
-              <p className="flex items-center gap-1 text-xs text-[#718096]">
-                <KeyRound className="h-3 w-3" /> {t("passwordHint")}
-              </p>
             </div>
             <Button
               type="submit"
@@ -95,17 +136,7 @@ export default function StaffLogin() {
               <LogIn className="mr-2 h-4 w-4" /> {t("loginBtn")}
             </Button>
           </form>
-
-          <details className="mt-6 rounded-xl border border-[#E2E8F0] bg-[#F6F8FA] p-4 text-xs text-[#505F79]">
-            <summary className="cursor-pointer font-semibold text-[#092957]">{t("adminHint")}</summary>
-            <ul className="mt-2 space-y-1 font-mono">
-              <li>Admin — ID 123456, password 123456 (or empty)</li>
-              <li>Dr. Arjun Mehta — dr.mehta / mehta123</li>
-              <li>Dr. Kavita Shah — dr.shah / shah123</li>
-              <li>Dr. Rajesh Mehra — dr.mehra / mehra123</li>
-              <li>Dr. Priya Patel — dr.patel / patel123</li>
-            </ul>
-          </details>
+          )}
         </div>
       </div>
     </div>

@@ -15,7 +15,7 @@ export function StaffShell({ role, children }: { role: Role; children: (me: Staf
   const { data: me, isLoading, isError } = useMe();
 
   useEffect(() => {
-    if (isError) navigate("/staff", { replace: true });
+    if (isError || me?.must_change_password) navigate("/staff", { replace: true });
     else if (me && me.role !== role) navigate(me.role === "admin" ? "/admin" : "/doctor", { replace: true });
   }, [isError, me, navigate, role]);
 

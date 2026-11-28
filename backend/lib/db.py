@@ -28,7 +28,7 @@ INDEXES: dict[str, list[IndexModel]] = {
         IndexModel([("user_id", ASCENDING)], name="user_id"),
     ],
     "patients": [
-        IndexModel([("phone", ASCENDING)], name="phone", unique=True),
+        IndexModel([("phone", ASCENDING), ("name", ASCENDING)], name="phone_name"),
     ],
     "appointments": [
         IndexModel([("id", ASCENDING)], name="id", unique=True),
@@ -48,12 +48,22 @@ INDEXES: dict[str, list[IndexModel]] = {
         IndexModel([("ts", DESCENDING)], name="ts_desc"),
         IndexModel([("kind", ASCENDING), ("success", ASCENDING)], name="kind_success"),
     ],
+    "translation_overrides": [
+        IndexModel([("language", ASCENDING), ("key", ASCENDING)], name="lang_key", unique=True),
+    ],
+    "voice_tests": [IndexModel([("ts", DESCENDING)], name="ts_desc")],
     "audit_logs": [IndexModel([("ts", DESCENDING)], name="ts_desc")],
     "feedback": [IndexModel([("appointment_id", ASCENDING)], name="appt", unique=True)],
 }
 
 
 async def ensure_indexes() -> None:
+    # migration: patients were once unique per phone; families now share one phone
+    try:
+        if "phone" in await db.patients.index_information():
+            await db.patients.drop_index("phone")
+    except Exception as exc:
+        logger.error("patients legacy index migration: %s", exc)
     for collection, models in INDEXES.items():
         for model in models:  # one at a time so a bad spec skips only itself
             try:
