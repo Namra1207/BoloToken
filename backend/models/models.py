@@ -201,6 +201,7 @@ class ClinicSettings(BaseModel):
     show_footer: bool = True
     footer_text: str = "BoloToken Clinic · The Queue That Speaks Your Language"
     footer_links: List["FooterLink"] = Field(default_factory=list)
+    footer_images: List["FooterImage"] = Field(default_factory=list)
 
 
 class ClinicSettingsUpdate(BaseModel):
@@ -221,6 +222,7 @@ class ClinicSettingsUpdate(BaseModel):
     show_footer: Optional[bool] = None
     footer_text: Optional[str] = None
     footer_links: Optional[List["FooterLink"]] = None
+    footer_images: Optional[List["FooterImage"]] = None
 
 
 # ---------- voice / AI ----------
@@ -244,6 +246,12 @@ class FooterLink(BaseModel):
     url: str
 
 
+class FooterImage(BaseModel):
+    data: str          # data:image/...;base64 URL uploaded by the admin
+    alt: str = ""
+    url: str = ""      # optional link when the image is clicked
+
+
 class Branding(BaseModel):
     name: str
     tagline: str
@@ -251,6 +259,7 @@ class Branding(BaseModel):
     show_footer: bool = True
     footer_text: str = ""
     footer_links: List[FooterLink] = Field(default_factory=list)
+    footer_images: List[FooterImage] = Field(default_factory=list)
 
 
 class TtsIn(BaseModel):

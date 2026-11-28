@@ -12,6 +12,16 @@ export function SiteFooter() {
           <Logo size={28} />
           <p className="text-sm text-[#505F79]" data-testid="site-footer-text">{b.footer_text}</p>
         </div>
+        {b.footer_images.length > 0 && (
+          <div className="flex flex-wrap items-center gap-3" data-testid="site-footer-images">
+            {b.footer_images.map((img, i) => {
+              const el = <img src={img.data} alt={img.alt || "Footer image"} className="h-10 w-auto max-w-32 rounded-md object-contain" data-testid={`site-footer-image-${i}`} />;
+              return img.url ? (
+                <a key={i} href={img.url} target={img.url.startsWith("http") ? "_blank" : undefined} rel="noopener noreferrer" className="transition-opacity duration-150 hover:opacity-80">{el}</a>
+              ) : <span key={i}>{el}</span>;
+            })}
+          </div>
+        )}
         {b.footer_links.length > 0 && (
           <nav className="flex flex-wrap gap-x-5 gap-y-1 text-sm" data-testid="site-footer-links">
             {b.footer_links.map((l, i) =>

@@ -21,7 +21,7 @@ async def branding():
                     tagline=s.get("tagline", "The Queue That Speaks Your Language"),
                     logo_data=s.get("logo_data", ""), show_footer=s.get("show_footer", True),
                     footer_text=s.get("footer_text", "BoloToken Clinic · The Queue That Speaks Your Language"),
-                    footer_links=s.get("footer_links", []))
+                    footer_links=s.get("footer_links", []), footer_images=s.get("footer_images", []))
 
 
 @router.get("", response_model=DisplayOut)

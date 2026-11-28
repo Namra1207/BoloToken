@@ -152,6 +152,13 @@ export interface ClinicSettings {
   show_footer: boolean;
   footer_text: string;
   footer_links: FooterLink[];
+  footer_images: FooterImage[];
+}
+
+export interface FooterImage {
+  data: string;
+  alt: string;
+  url: string;
 }
 
 export interface FooterLink {
@@ -166,6 +173,7 @@ export interface Branding {
   show_footer: boolean;
   footer_text: string;
   footer_links: FooterLink[];
+  footer_images: FooterImage[];
 }
 
 export interface HourlyPoint {

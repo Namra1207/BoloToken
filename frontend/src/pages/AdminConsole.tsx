@@ -24,7 +24,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ApiError, apiGet, apiPost, apiPut, apiDelete } from "@/lib/api";
 import { LANGUAGES } from "@/i18n/languages";
-import type { AdminStats, AuditEntry, ClinicSettings, DoctorAdminOut, DoctorCreate, FooterLink, MasterResult, VoiceAnalytics } from "@/lib/types";
+import type { AdminStats, AuditEntry, ClinicSettings, DoctorAdminOut, DoctorCreate, FooterImage, FooterLink, MasterResult, VoiceAnalytics } from "@/lib/types";
 
 const errMsg = (e: unknown) => (e instanceof ApiError && e.body && typeof e.body === "object" && "detail" in e.body ? String((e.body as { detail: unknown }).detail) : "Request failed");
 
@@ -462,6 +462,15 @@ function FooterEditor({ form, saving, onSave }: { form: ClinicSettings; saving: 
   const [text, setText] = useState(form.footer_text);
   const [show, setShow] = useState(form.show_footer);
   const [links, setLinks] = useState<FooterLink[]>(form.footer_links);
+  const [images, setImages] = useState<FooterImage[]>(form.footer_images ?? []);
+  const addImage = (file: File | undefined) => {
+    if (!file) return;
+    if (file.size > 300_000) { toast.error("Each footer image must be under 300 KB"); return; }
+    const reader = new FileReader();
+    reader.onload = () => setImages((cur) => [...cur, { data: String(reader.result), alt: file.name.replace(/\.[^.]+$/, ""), url: "" }]);
+    reader.readAsDataURL(file);
+  };
+  const setImg = (i: number, k: "alt" | "url", v: string) => setImages(images.map((m, j) => (j === i ? { ...m, [k]: v } : m)));
   const setLink = (i: number, k: keyof FooterLink, v: string) => setLinks(links.map((l, j) => (j === i ? { ...l, [k]: v } : l)));
   return (
     <div className="space-y-3 rounded-2xl border border-[#E2E8F0] bg-white p-5" data-testid="footer-settings">
@@ -486,8 +495,29 @@ function FooterEditor({ form, saving, onSave }: { form: ClinicSettings; saving: 
         ))}
         {links.length < 8 && <Button type="button" size="sm" variant="outline" data-testid="footer-add-link-button" onClick={() => setLinks([...links, { label: "", url: "" }])}><Plus className="me-1 h-4 w-4" />Add link</Button>}
       </div>
+      <div className="space-y-2">
+        <Label>Footer images (badges, partner logos, photos — up to 6, each under 300 KB)</Label>
+        {images.map((m, i) => (
+          <div key={i} className="flex items-center gap-2" data-testid={`footer-image-row-${i}`}>
+            <img src={m.data} alt={m.alt} className="h-10 w-16 rounded-md border border-[#E2E8F0] object-contain" />
+            <Input className="w-40" value={m.alt} placeholder="Description" onChange={(e) => setImg(i, "alt", e.target.value)} data-testid={`footer-image-alt-${i}`} />
+            <Input value={m.url} placeholder="Optional link (https://…)" onChange={(e) => setImg(i, "url", e.target.value)} data-testid={`footer-image-url-${i}`} />
+            <label className="cursor-pointer rounded-md border border-[#E2E8F0] px-2 py-1 text-xs text-[#123B78] hover:bg-[#F1F5F9]">
+              Replace<input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" className="hidden" data-testid={`footer-image-replace-${i}`}
+                onChange={(e) => { const f = e.target.files?.[0]; if (!f) return; if (f.size > 300_000) { toast.error("Each footer image must be under 300 KB"); return; }
+                  const r = new FileReader(); r.onload = () => setImages((cur) => cur.map((x, j) => (j === i ? { ...x, data: String(r.result) } : x))); r.readAsDataURL(f); }} />
+            </label>
+            <Button type="button" size="icon-sm" variant="ghost" aria-label="Remove image" data-testid={`footer-image-remove-${i}`} onClick={() => setImages(images.filter((_, j) => j !== i))}><Trash2 className="h-4 w-4" /></Button>
+          </div>
+        ))}
+        {images.length < 6 && (
+          <label className="inline-flex cursor-pointer items-center rounded-lg border border-[#E2E8F0] px-3 py-1.5 text-sm text-[#123B78] hover:bg-[#F1F5F9]">
+            <Plus className="me-1 h-4 w-4" />Add image<input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" className="hidden" data-testid="footer-image-upload-input" onChange={(e) => { addImage(e.target.files?.[0]); e.target.value = ""; }} />
+          </label>
+        )}
+      </div>
       <Button type="button" size="sm" disabled={saving} className="bg-[#123B78]" data-testid="footer-save-button"
-        onClick={() => onSave({ footer_text: text, show_footer: show, footer_links: links.filter((l) => l.label.trim() && l.url.trim()) })}>Save footer</Button>
+        onClick={() => onSave({ footer_text: text, show_footer: show, footer_images: images, footer_links: links.filter((l) => l.label.trim() && l.url.trim()) })}>Save footer</Button>
     </div>
   );
 }

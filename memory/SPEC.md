@@ -39,3 +39,4 @@ Polling every 4s (not WebSockets) — deliberate deviation.
 - Admin can upload a clinic logo (Settings, stored as a data URL, under 500 KB). Public `/api/display/branding` serves it to the Logo component.
 - User-suggested repos evaluated: Kannada-Speech-to-Text (Py2.7 HMM, no model), kannada-tts-install (Ubuntu 16/18 Festival) and KanoAI (STT only planned) are not installable here. They are listed in the Voice lab catalog.
 - Security: staff accounts that still use a seeded or admin-set password are forced to set their own at first sign-in (`must_change_password`, enforced in `require_staff`). Public /voice/transcribe is limited to 40 calls/min per IP and /voice/tts to 60 calls/min per IP.
+- Footer images: admin uploads up to 6 images (≤300 KB each, optional link) in Settings → Website footer; served in /api/display/branding footer_images and shown in SiteFooter.

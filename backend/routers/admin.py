@@ -60,6 +60,19 @@ async def put_settings(body: ClinicSettingsUpdate, user: dict = Depends(require_
                 raise HTTPException(status_code=422, detail=f"link '{label}' must start with https://, tel:, mailto: or /")
             links.append({"label": label, "url": url})
         updates["footer_links"] = links
+    if "footer_images" in updates:
+        imgs = updates["footer_images"]
+        if len(imgs) > 6:
+            raise HTTPException(status_code=422, detail="up to 6 footer images")
+        for img in imgs:
+            if not re.match(r"^data:image/(png|jpeg|webp|svg\+xml);base64,", img["data"]):
+                raise HTTPException(status_code=422, detail="footer images must be PNG, JPG, WEBP or SVG")
+            if len(img["data"]) > 450_000:
+                raise HTTPException(status_code=413, detail="each footer image must be under 300 KB")
+            img["alt"] = img.get("alt", "").strip()[:80]
+            img["url"] = img.get("url", "").strip()[:300]
+            if img["url"] and not re.match(r"^(https?://|tel:|mailto:|/)", img["url"], re.I):
+                raise HTTPException(status_code=422, detail="image link must start with https://, tel:, mailto: or /")
     if "dashboard_refresh_secs" in updates:
         updates["dashboard_refresh_secs"] = max(3, min(120, updates["dashboard_refresh_secs"]))
     if "tv_repeat" in updates:
