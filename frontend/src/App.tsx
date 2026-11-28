@@ -9,6 +9,7 @@ import AdminConsole from "@/pages/AdminConsole";
 import TvDisplay from "@/pages/TvDisplay";
 import { BackButton } from "@/components/BackButton";
 import { SiteFooter } from "@/components/SiteFooter";
+import { FaviconSync } from "@/components/FaviconSync";
 
 // One <Route> per page in src/pages; BrowserRouter already wraps this in main.tsx.
 export default function App() {
@@ -16,6 +17,7 @@ export default function App() {
   return (
     <>
     <BackButton />
+    <FaviconSync />
     <div className={pathname === "/" ? "" : "pt-12"}>
     <Routes>
       <Route path="/" element={<Landing />} />

@@ -198,6 +198,7 @@ class ClinicSettings(BaseModel):
     tv_announce_english: bool = True        # repeat each call in English after the patient's language
     tv_repeat: int = 1
     logo_data: str = ""                     # admin-uploaded logo as a data: URL ("" = BoloToken mark)
+    favicon_data: str = ""                  # browser-tab icon ("" = logo, then the default icon)
     show_footer: bool = True
     footer_text: str = "BoloToken Clinic · The Queue That Speaks Your Language"
     footer_links: List["FooterLink"] = Field(default_factory=list)
@@ -220,6 +221,7 @@ class ClinicSettingsUpdate(BaseModel):
     tv_repeat: Optional[int] = None
     logo_data: Optional[str] = None
     show_footer: Optional[bool] = None
+    favicon_data: Optional[str] = None
     footer_text: Optional[str] = None
     footer_links: Optional[List["FooterLink"]] = None
     footer_images: Optional[List["FooterImage"]] = None
@@ -256,6 +258,7 @@ class Branding(BaseModel):
     name: str
     tagline: str
     logo_data: str = ""
+    favicon_data: str = ""
     show_footer: bool = True
     footer_text: str = ""
     footer_links: List[FooterLink] = Field(default_factory=list)

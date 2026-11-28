@@ -40,3 +40,4 @@ Polling every 4s (not WebSockets) — deliberate deviation.
 - User-suggested repos evaluated: Kannada-Speech-to-Text (Py2.7 HMM, no model), kannada-tts-install (Ubuntu 16/18 Festival) and KanoAI (STT only planned) are not installable here. They are listed in the Voice lab catalog.
 - Security: staff accounts that still use a seeded or admin-set password are forced to set their own at first sign-in (`must_change_password`, enforced in `require_staff`). Public /voice/transcribe is limited to 40 calls/min per IP and /voice/tts to 60 calls/min per IP.
 - Footer images: admin uploads up to 6 images (≤300 KB each, optional link) in Settings → Website footer; served in /api/display/branding footer_images and shown in SiteFooter.
+- Browser tab icon: default is the user's Healthcare Communication logo (public asset URL in index.html). Admin can change it in Settings (favicon_data, falls back to logo_data, then the default). FaviconSync applies it live.

@@ -41,6 +41,11 @@ async def get_settings(_: dict = Depends(require_admin)):
 async def put_settings(body: ClinicSettingsUpdate, user: dict = Depends(require_admin)):
     doc = await get_settings_doc()
     updates = {k: v for k, v in body.model_dump().items() if v is not None}
+    for key in ("logo_data", "favicon_data"):
+        img = updates.get(key)
+        if img and (not re.match(r"^data:image/(png|jpeg|webp|svg\+xml|x-icon|vnd\.microsoft\.icon);base64,", img)
+                    or len(img) > 700_000):
+            raise HTTPException(status_code=422, detail="image must be a PNG, JPG, WEBP, SVG or ICO under 500 KB")
     logo = updates.get("logo_data")
     if logo:
         if not re.match(r"^data:image/(png|jpeg|webp|svg\+xml);base64,", logo):

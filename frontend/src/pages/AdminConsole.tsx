@@ -6,6 +6,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Ban, CalendarCheck, CheckCircle2, Clock, FileDown, Hourglass, Mic, Pencil, Plus, Stethoscope, Trash2, Users, XCircle } from "lucide-react";
 import { MasterControls } from "@/components/admin/MasterControls";
+import { DEFAULT_FAVICON } from "@/components/FaviconSync";
 import { TranslationReview } from "@/components/admin/TranslationReview";
 import { VoiceLab } from "@/components/admin/VoiceLab";
 import type { VoiceStatus } from "@/voice/asr";
@@ -298,11 +299,11 @@ function Settings() {
     onSuccess: (s) => { setForm(s); toast.success("Settings saved"); void qc.invalidateQueries({ queryKey: ["settings"] }); void qc.invalidateQueries({ queryKey: ["branding"] }); },
     onError: (e) => toast.error(errMsg(e)),
   });
-  const pickLogo = (file: File | undefined) => {
+  const pickLogo = (file: File | undefined, key: "logo_data" | "favicon_data" = "logo_data") => {
     if (!file) return;
-    if (file.size > 500_000) { toast.error("Logo is too large — keep it under 500 KB"); return; }
+    if (file.size > 500_000) { toast.error("Image is too large — keep it under 500 KB"); return; }
     const reader = new FileReader();
-    reader.onload = () => save.mutate({ logo_data: String(reader.result) });
+    reader.onload = () => save.mutate({ [key]: String(reader.result) });
     reader.readAsDataURL(file);
   };
   if (!form) return <div className="skeleton h-64 rounded-2xl" />;
@@ -328,6 +329,14 @@ function Settings() {
               Upload logo<input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" className="hidden" data-testid="logo-upload-input" onChange={(e) => pickLogo(e.target.files?.[0])} />
             </label>
             {form.logo_data && <Button type="button" size="sm" variant="outline" data-testid="logo-reset-button" onClick={() => save.mutate({ logo_data: "" })}>Use default</Button>}
+          </div>
+          <div className="flex items-center gap-2 border-t border-[#EDF2F7] pt-2" data-testid="favicon-settings">
+            <img src={form.favicon_data || form.logo_data || DEFAULT_FAVICON} alt="Browser tab icon" className="h-6 w-6 rounded object-contain" data-testid="favicon-preview" />
+            <span className="text-xs text-[#505F79]">Browser tab icon</span>
+            <label className="cursor-pointer rounded-md border border-[#E2E8F0] px-2 py-1 text-xs text-[#123B78] hover:bg-[#F1F5F9]">
+              Change<input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml,image/x-icon" className="hidden" data-testid="favicon-upload-input" onChange={(e) => { pickLogo(e.target.files?.[0], "favicon_data"); e.target.value = ""; }} />
+            </label>
+            {form.favicon_data && <Button type="button" size="sm" variant="ghost" className="h-7 text-xs" data-testid="favicon-reset-button" onClick={() => save.mutate({ favicon_data: "" })}>Reset</Button>}
           </div>
         </div>
       </div>

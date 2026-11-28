@@ -19,7 +19,7 @@ async def branding():
     s = await db.clinic_settings.find_one({"id": "settings"}) or {}
     return Branding(name=s.get("name", "BoloToken Clinic"),
                     tagline=s.get("tagline", "The Queue That Speaks Your Language"),
-                    logo_data=s.get("logo_data", ""), show_footer=s.get("show_footer", True),
+                    logo_data=s.get("logo_data", ""), favicon_data=s.get("favicon_data", ""), show_footer=s.get("show_footer", True),
                     footer_text=s.get("footer_text", "BoloToken Clinic · The Queue That Speaks Your Language"),
                     footer_links=s.get("footer_links", []), footer_images=s.get("footer_images", []))
 

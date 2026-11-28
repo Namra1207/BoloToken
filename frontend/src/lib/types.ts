@@ -149,6 +149,7 @@ export interface ClinicSettings {
   tv_announce_english: boolean;
   tv_repeat: number;
   logo_data: string;
+  favicon_data: string;
   show_footer: boolean;
   footer_text: string;
   footer_links: FooterLink[];
@@ -170,6 +171,7 @@ export interface Branding {
   name: string;
   tagline: string;
   logo_data: string;
+  favicon_data: string;
   show_footer: boolean;
   footer_text: string;
   footer_links: FooterLink[];
