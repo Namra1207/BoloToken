@@ -1,9 +1,8 @@
-# farm-ts
+# BoloToken
 
-Minimal split backend/frontend starter: **FastAPI + MongoDB** behind a
-**Vite + React 19 + TypeScript** frontend, joined by a small typed fetch layer
-over `/api`. This is a bare skeleton — no app features are implemented. Build on
-top of it.
+[Download BoloToken source code (.ZIP)](https://github.com/Namra1207/BoloToken/archive/refs/heads/main.zip)
+
+BoloToken is a multilingual clinic queue and appointment management application built with FastAPI, MongoDB, React, Vite, and TypeScript.
 
 ## Layout
 

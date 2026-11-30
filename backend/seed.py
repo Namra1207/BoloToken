@@ -107,11 +107,20 @@ async def main() -> None:
     await ensure_indexes()
 
     await migrate_admin()
-    await upsert("users", {"username": ADMIN_USERNAME}, {
-        "id": str(uuid.uuid4()), "role": "admin", "username": ADMIN_USERNAME,
-        "name": "Clinic Administrator", "password_hash": hash_password(ADMIN_DEFAULT_PASSWORD),
-        "active": True, "created_at": now_utc(),
-    })
+    # Create the administrator only once. Never reset an existing password on
+    # container restart; doing so would undo a password change made by the admin.
+    admin = await db.users.find_one({"username": ADMIN_USERNAME})
+    if not admin:
+        await db.users.insert_one({
+            "id": str(uuid.uuid4()), "role": "admin", "username": ADMIN_USERNAME,
+            "name": "Clinic Administrator", "password_hash": hash_password(ADMIN_DEFAULT_PASSWORD),
+            "active": True, "created_at": now_utc(),
+        })
+    else:
+        await db.users.update_one({"id": admin["id"]}, {"$set": {
+            "role": "admin", "username": ADMIN_USERNAME,
+            "name": "Clinic Administrator", "active": True,
+        }})
 
     await upsert("clinic_settings", {"id": "settings"}, {
         "id": "settings", "name": "BoloToken Family Clinic",
